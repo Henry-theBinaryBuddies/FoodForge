@@ -11,7 +11,7 @@ function Recipes(){
     const location = useLocation();
 
     const hasSearchResults = Array.isArray(location.state?.recipes);
-    const recipes = hasSearchResults ? location.state.recipes : [];
+    const initialRecipes = hasSearchResults ? location.state.recipes : [];
     const generationInputs = {
         ingredients: location.state?.ingredients,
         macros: location.state?.macros,
@@ -27,10 +27,10 @@ function Recipes(){
         && !Array.isArray(generationInputs.foodPref)
         && generationInputs.ingredients.length >= 2;
 
+    const [recipes, setRecipes] = useState(initialRecipes);
     const [recipeIndex, setRecipeIndex] = useState(0);
     const [isGenerating, setIsGenerating] = useState(false);
     const [generationError, setGenerationError] = useState("");
-    const [generatedRecipe, setGeneratedRecipe] = useState(null);
     const generationInFlight = useRef(false);
 
     async function generateRecipe() {
@@ -42,18 +42,24 @@ function Recipes(){
             setGenerationError("Generation is in progress");
             return;
         }
-        generationInFlight.current;
+        generationInFlight.current = true;
         setIsGenerating(true);
         setGenerationError("");
 
         try {
-
+            //todo: this is a placeholder for now
+            const newRecipe = {
+                ...recipes[recipeIndex],
+                name: "Generated recipe preview"
+            };
+            setRecipes((previous) => [...previous, newRecipe]);
+            setRecipeIndex(recipes.length);
         } catch (error) {
-            const error = "Could not generate a recipe. Please try again.";
-            console.log(error);
-            setGenerationError(error);
+            const message = "Could not generate a recipe. Please try again.";
+            console.log(message);
+            setGenerationError(message);
         } finally {
-            generationInFlight.current;
+            generationInFlight.current = false;
             setIsGenerating(false);
         }
     }
@@ -64,27 +70,28 @@ function Recipes(){
             {isGenerating && (
                 <p role="status"> Generating a recipe from your selections</p>
             )}
-            {!generationError.equals("") && (
+
+            {generationError !== "" && (
                 <p role="alert">{ generationError }</p>
             )
             }
+
             {recipes.length === 0 ? (
                 <>
-                <p>
-                    {hasSearchResults
-                        ? "No recipes match your ingredients and preferences."
-                        : "Choose your ingredients to find recipes."}
-                </p>
-                <Link to="/" className="recipe-back-link">
-                    {hasSearchResults
-                    ? "Back to the Ingredients"
-                    : "Choose your Ingredients"
-                    }
-
-                </Link>
-                </>)
-                :  <RecipeCard recipe={recipes[recipeIndex]} />
-            }
+                    <p>
+                        {hasSearchResults
+                            ? "No recipes match your ingredients and preferences."
+                            : "Choose your ingredients to find recipes."}
+                    </p>
+                    <Link to="/" className="recipe-back-link">
+                        {hasSearchResults
+                            ? "Back to the Ingredients"
+                            : "Choose your Ingredients"}
+                    </Link>
+                </>
+            ) : (
+                <RecipeCard recipe={recipes[recipeIndex]} />
+            )}
             {recipes.length > 0 && (
                 <div className="recipe-navigation">
                     <button
@@ -109,6 +116,7 @@ function Recipes(){
                             className="recipe-back-link"
                             type="button"
                             disabled={isGenerating || !canGenerate}
+                            onClick={() => generateRecipe()}
                         >Generate AI Recipe</button>
                     }
                 </div>
