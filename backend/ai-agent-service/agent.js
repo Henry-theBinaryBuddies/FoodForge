@@ -2,6 +2,7 @@ const Groq = require("groq-sdk");
 const { computeNutrition } = require("./nutrition");
 const { getToolSchemas, toolHandlers, getAllowedValues } = require("./tools");
 const { buildRecipeSchema } = require("./recipeSchema");
+const { checkTargets } = require("./targets");
 
 const MAX_STEPS = 5;   //guardrail: never more than 5 rounds with Groq
 
@@ -12,7 +13,8 @@ const SYSTEM_PROMPT = `You are FoodForge's recipe assistant.
 3. Call getIngredientNutrition ONCE with every ingredient that adds calories, including extras like oil or butter, to confirm each one has USDA data.
    Use common, specific food names: "white rice" not "rice", "chicken breast" not "chicken", "olive oil" not "oil".
 4. If a lookup fails, try one simpler name once; otherwise leave that ingredient out.
-5. When your research is finished, reply with only the word DONE. Do not write the recipe yet.`;
+5. If the user gives nutrition targets, choose quantities and servings so ONE serving fits them, using the nutrition data you looked up.
+6. When your research is finished, reply with only the word DONE. Do not write the recipe yet.`;
 
 //PHASE 2 instructions: the exact shape RecipeCard.jsx renders, using only the app's allowed values
 function recipeFormat({ ingredients, cuisines, diets, flavors }) {
@@ -34,7 +36,7 @@ Return only the JSON object.`;
 
 let groq;   //created on first use, so the server starts even without a key
 
-async function runAgent(goal) {
+async function runAgent(goal, targets = []) {
     groq ??= new Groq({ apiKey: process.env.GROQ_API_KEY });
 
     const messages = [
@@ -74,7 +76,10 @@ async function runAgent(goal) {
     //PHASE 2: write the recipe as JSON, check it, allow one correction
     messages.push({ role: "user", content: recipeFormat(allowed) });
 
-    for (let attempt = 1; attempt <= 2; attempt++) {
+    const MAX_ATTEMPTS = 3;
+    let best = null;   //the latest valid recipe, in case later attempts fail
+
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
         let final;
         try {
             final = await groq.chat.completions.create({
@@ -96,11 +101,26 @@ async function runAgent(goal) {
         if (check.success) {
             const recipe = check.data;
             const { sources, ...macros } = await computeNutrition(recipe.ingredients, recipe.servings);
-            return {
-                recipe: { ...recipe, ...macros },   //the card's fields + calories, protein, fat, carbs
-                nutritionSources: sources,          //which USDA food each number came from
+            const misses = checkTargets(macros, targets);
+
+            best = {
+                recipe: { ...recipe, ...macros },
+                nutritionSources: sources,
                 toolsUsed,
+                targetsMet: misses.length === 0,
+                targetMisses: misses,
             };
+            if (misses.length === 0 || attempt === MAX_ATTEMPTS) return best;
+
+            //code measured the recipe exactly; tell the model what to fix
+            messages.push({ role: "assistant", content: reply });
+            messages.push({
+                role: "user",
+                content: `Our calculation from USDA data for ONE serving: ${macros.calories} kcal, ${macros.protein} g protein, ` +
+                    `${macros.fat} g fat, ${macros.carbs} g carbs. It misses: ${misses.join("; ")}. ` +
+                    `Adjust ingredient quantities and/or servings and return the full corrected JSON object.`,
+            });
+            continue;
         }
 
         //tell the model exactly what was wrong, using zod's own messages
@@ -109,7 +129,12 @@ async function runAgent(goal) {
         messages.push({ role: "user", content: "That JSON is invalid: " + problems + ". Return the corrected full JSON object." });
     }
 
-    throw new Error("The AI returned an invalid recipe.");
+        if (best){
+            return best;   //a valid recipe exists, even if the very last attempt was broken
+        } 
+
+    //status 502 = "the service we depend on (the AI) gave a bad answer"; the route uses it
+    throw Object.assign(new Error("The AI returned an invalid recipe."), { status: 502 });
 
 }
 

@@ -106,6 +106,10 @@ async function getAllowedValues() {
         cuisines: prefNames("Cuisine"),
         diets: prefNames("Diet"),
         flavors: prefNames("Flavor Profile"),
+        //{ Calories: { Low: "<400", Medium: "400-599", ... }, Protein: { ... }, ... }
+        macros: Object.fromEntries(
+            data.macros.map((m) => [m.name, Object.fromEntries(m.toggles.map((t) => [t.name, t.description]))])
+        ),
     };
     return allowed;
 }
