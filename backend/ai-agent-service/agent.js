@@ -108,7 +108,7 @@ async function runSteps(goal, targets, timed, deadline) {
             const args = JSON.parse(call.function.arguments);
             const handler = toolHandlers[call.function.name];
             const result = handler
-                ? await timed(call.function.name, () => handler(args))
+                ? await timed(call.function.name, () => handler(args, { signal: deadline.signal }))
                 : { error: `Unknown tool '${call.function.name}'.` };
 
             toolsUsed.push({ tool: call.function.name, args });
@@ -149,17 +149,23 @@ async function runSteps(goal, targets, timed, deadline) {
         if (check.success) {
             const recipe = check.data;
             const { sources, ...macros } = await timed(`nutrition calc ${attempt}`, () =>
-                computeNutrition(recipe.ingredients, recipe.servings));
-            const misses = checkTargets(macros, targets);
+                computeNutrition(recipe.ingredients, recipe.servings, deadline.signal));
+            //an ingredient without data counts as unknown, not zero: the totals can't be trusted against targets
+            const noData = sources.filter((s) => !s.matchedFood).map((s) => s.ingredient);
+            const misses = noData.length > 0 && targets.length > 0
+                ? [`Can't check nutrition targets: no nutrition data for ${noData.join(", ")}`]
+                : checkTargets(macros, targets);
 
             best = {
                 recipe: { ...recipe, ...macros },
                 nutritionSources: sources,
+                nutritionComplete: noData.length === 0,
                 toolsUsed,
                 targetsMet: misses.length === 0,
                 targetMisses: misses,
             };
-            if (misses.length === 0 || attempt === MAX_ATTEMPTS) return best;
+            //missing data is not something the model can fix, so don't ask it to try again
+            if (misses.length === 0 || noData.length > 0 || attempt === MAX_ATTEMPTS) return best;
 
             //code measured the recipe exactly; tell the model what to fix
             messages.push({ role: "assistant", content: reply });
