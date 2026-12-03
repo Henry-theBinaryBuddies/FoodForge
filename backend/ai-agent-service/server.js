@@ -90,6 +90,9 @@ app.post("/assistant/recipe", async function (req, res) {
         if (err.status === 429) {
             return res.status(429).json({ error: "The assistant is busy right now. Please try again in a minute." });
         }
+        if (err.status === 504) {
+            return res.status(504).json({ error: "The assistant took too long. Please try again." });
+        }
         if (err.status === 502) {
             return res.status(502).json({ error: "The assistant could not produce a valid recipe. Please try again." });
         }

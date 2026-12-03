@@ -3,8 +3,14 @@ const { computeNutrition } = require("./nutrition");
 const { getToolSchemas, toolHandlers, getAllowedValues } = require("./tools");
 const { buildRecipeSchema } = require("./recipeSchema");
 const { checkTargets } = require("./targets");
+const { createTimer, createDeadline } = require("./timing");
 
 const MAX_STEPS = 5;   //guardrail: never more than 5 rounds with Groq
+const AGENT_BUDGET_MS = Number(process.env.AGENT_BUDGET_MS) || 75000;   //whole run, under the gateway's 90 s
+const GROQ_CALL_TIMEOUT_MS = 10000;   //one Groq call; normal calls take 0.6-1.8 s
+const WRITE_RESERVE_MS = 20000;       //stop researching when less than this is left
+const CORRECTION_RESERVE_MS = 10000;  //don't start a correction with less than this left
+const MAX_RATE_LIMIT_WAIT_MS = 15000; //longest we'll wait when Groq says "try again in N s"; longer means the key is genuinely busy
 
 //PHASE 1 instructions: how to research
 const SYSTEM_PROMPT = `You are FoodForge's recipe assistant.
@@ -36,8 +42,40 @@ Return only the JSON object.`;
 
 let groq;   //created on first use, so the server starts even without a key
 
+//one Groq call; if rate-limited with a short wait that fits our deadline, wait and retry once
+async function callGroq(label, body, timed, deadline) {
+    try {
+        return await timed(label, () => groq.chat.completions.create(body, { signal: deadline.signal }));
+    } catch (err) {
+        const waitMs = Number(err.headers?.get("retry-after")) * 1000;
+        const canWait = err.status === 429 && waitMs > 0 && waitMs <= MAX_RATE_LIMIT_WAIT_MS
+            && waitMs < deadline.remaining() - 15000;   //leave time for the retried call
+        if (!canWait) throw err;
+        await timed("rate-limit wait", () => new Promise((resolve) => setTimeout(resolve, waitMs)));
+        return await timed(`${label} retry`, () => groq.chat.completions.create(body, { signal: deadline.signal }));
+    }
+}
+
 async function runAgent(goal, targets = []) {
-    groq ??= new Groq({ apiKey: process.env.GROQ_API_KEY });
+    const timer = createTimer();
+    const deadline = createDeadline(AGENT_BUDGET_MS);
+    try {
+        const result = await runSteps(goal, targets, timer.timed, deadline);
+        return { ...result, timing: timer.summary() };
+    } catch (err) {
+        //time ran out, either the whole run (75 s) or one Groq call (10 s)
+        if (deadline.signal.aborted || err instanceof Groq.APIConnectionTimeoutError) {
+            throw Object.assign(new Error("The agent ran out of time."), { status: 504, cause: err });
+        }
+        throw err;
+    } finally {
+        console.log(timer.line());   //logged whether the run worked or failed
+    }
+}
+
+async function runSteps(goal, targets, timed, deadline) {
+    //maxRetries 0: a call never runs past its timeout; callGroq handles short 429 waits itself
+    groq ??= new Groq({ apiKey: process.env.GROQ_API_KEY, timeout: GROQ_CALL_TIMEOUT_MS, maxRetries: 0 });
 
     const messages = [
         { role: "system", content: SYSTEM_PROMPT },
@@ -49,13 +87,18 @@ async function runAgent(goal, targets = []) {
     const RecipeSchema = buildRecipeSchema(allowed);    //the check the final recipe must pass
 
     for (let step = 1; step <= MAX_STEPS; step++) {
-        const completion = await groq.chat.completions.create({
+        if (deadline.remaining() < WRITE_RESERVE_MS) break;   //running low: write with what we have
+
+        const completion = await callGroq(`groq research ${step}`, {
             model: process.env.GROQ_MODEL,
             messages,
             tools,
-        });
+            reasoning_effort: "low",   //gpt-oss thinks less: fewer tokens, faster replies
+        }, timed, deadline);
         const choice = completion.choices[0];
-        messages.push(choice.message);
+        //keep the tool calls but drop the hidden reasoning: resending it made every later call bigger
+        const { reasoning, ...message } = choice.message;
+        messages.push(message);
 
         //no tool requested: research is done, go write the recipe
         if (choice.finish_reason !== "tool_calls") break;
@@ -65,7 +108,7 @@ async function runAgent(goal, targets = []) {
             const args = JSON.parse(call.function.arguments);
             const handler = toolHandlers[call.function.name];
             const result = handler
-                ? await handler(args)
+                ? await timed(call.function.name, () => handler(args))
                 : { error: `Unknown tool '${call.function.name}'.` };
 
             toolsUsed.push({ tool: call.function.name, args });
@@ -80,14 +123,19 @@ async function runAgent(goal, targets = []) {
     let best = null;   //the latest valid recipe, in case later attempts fail
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        if (best && deadline.remaining() < CORRECTION_RESERVE_MS) return best;   //a good recipe now beats a better one too late
+
         let final;
         try {
-            final = await groq.chat.completions.create({
+            final = await callGroq(`groq write ${attempt}`, {
                 model: process.env.GROQ_MODEL,
                 messages,
                 response_format: { type: "json_object" },   //Groq guarantees the reply is valid JSON
-            });
+                reasoning_effort: "low",
+            }, timed, deadline);
         } catch (err) {
+            //out of time or rate-limited, but we already have a valid recipe: return it
+            if (best && (deadline.signal.aborted || err.status === 429)) return best;
             const code = err.error?.error?.code;
             //tool_use_failed: it tried to call a tool, but there are none now
             //json_validate_failed: it ran out of tokens before finishing the JSON
@@ -100,7 +148,8 @@ async function runAgent(goal, targets = []) {
 
         if (check.success) {
             const recipe = check.data;
-            const { sources, ...macros } = await computeNutrition(recipe.ingredients, recipe.servings);
+            const { sources, ...macros } = await timed(`nutrition calc ${attempt}`, () =>
+                computeNutrition(recipe.ingredients, recipe.servings));
             const misses = checkTargets(macros, targets);
 
             best = {
@@ -129,9 +178,9 @@ async function runAgent(goal, targets = []) {
         messages.push({ role: "user", content: "That JSON is invalid: " + problems + ". Return the corrected full JSON object." });
     }
 
-        if (best){
-            return best;   //a valid recipe exists, even if the very last attempt was broken
-        } 
+    if (best) {
+        return best;   //a valid recipe exists, even if the very last attempt was broken
+    }
 
     //status 502 = "the service we depend on (the AI) gave a bad answer"; the route uses it
     throw Object.assign(new Error("The AI returned an invalid recipe."), { status: 502 });

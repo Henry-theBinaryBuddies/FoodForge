@@ -68,7 +68,11 @@ async function searchRecipes({ ingredients }) {
 
 //looks up every ingredient at the same time (Promise.all), so one tool call = one model round
 async function getIngredientNutrition({ ingredients }) {
-    return await Promise.all(ingredients.slice(0, 10).map(lookupNutrition));
+    const results = await Promise.all(ingredients.slice(0, 10).map(lookupNutrition));
+    //only the fields the model uses (every result is resent on later calls, so extra fields cost tokens)
+    const foods = results.map(({ ingredient, matchedFood, calories, protein, fat, carbs, error }) =>
+        error ? { ingredient, error } : { ingredient, matchedFood, calories, protein, fat, carbs });
+    return { per: "100g", foods };
 }
 
 async function lookupNutrition(ingredient) {
