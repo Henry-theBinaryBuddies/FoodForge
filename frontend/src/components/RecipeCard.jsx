@@ -8,7 +8,7 @@ function RecipeCard ({recipe}) {
                 <h2>{recipe.name}</h2>
                 <p>{recipe.description}</p>
                 {recipe.servings > 0 ?
-                    <p>Servings: {recipe.servings}</p>
+                    <p>Makes {recipe.servings} servings. Ingredient quantities are for the whole recipe.</p>
                     : <p>Servings: Not specified</p>
                 }
                 {recipe.targetsMet === false &&
