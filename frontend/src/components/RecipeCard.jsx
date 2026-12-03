@@ -2,7 +2,7 @@
 function RecipeCard ({recipe}) {
 
     return (
-        <article className="recipe-results" key={recipe.recipeID}>
+        <article className="recipe-results" key={ recipe.recipeID }>
             <header>
                 {recipe.aiGenerated && <p className="recipe-source">AI-generated recipe</p> }
                 <h2>{recipe.name}</h2>
