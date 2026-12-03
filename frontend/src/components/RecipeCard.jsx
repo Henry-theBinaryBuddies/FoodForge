@@ -4,9 +4,27 @@ function RecipeCard ({recipe}) {
     return (
         <article className="recipe-results" key={recipe.recipeID}>
             <header>
+                {recipe.aiGenerated && <p className="recipe-source">AI-generated recipe</p> }
                 <h2>{recipe.name}</h2>
                 <p>{recipe.description}</p>
+                {recipe.servings > 0 ?
+                    <p>Servings: {recipe.servings}</p>
+                    : <p>Servings: Not specified</p>
+                }
+                {recipe.targetsMet === false &&
+                    <>
+                    <p className="recipe-warning">
+                        The recipe does not meet all your selected macro targets.
+                    </p>
+                    {recipe.targetMisses?.length > 0 && (
+                        <ul>
+                        {recipe.targetMisses.map((missString) => <li key={missString}>{missString}</li>)}
+                        </ul>
+                    )}
+                    </>
+                }
             </header>
+
             <section className="recipe-nutrition">
                 <h3>Nutrition per serving: </h3>
                 <div className="nutrition-grid">

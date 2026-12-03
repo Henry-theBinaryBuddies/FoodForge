@@ -1,5 +1,5 @@
 import './Recipes.css';
-import {useRef, useState} from 'react';
+import {useRef, useState, useEffect, useCallback, useMemo} from 'react';
 import { useLocation } from 'react-router';
 import { Link } from 'react-router';
 import RecipeCard from '../components/RecipeCard.jsx'
@@ -12,11 +12,11 @@ function Recipes(){
 
     const hasSearchResults = Array.isArray(location.state?.recipes);
     const initialRecipes = hasSearchResults ? location.state.recipes : [];
-    const generationInputs = {
+    const generationInputs = useMemo(() => ({
         ingredients: location.state?.ingredients,
         macros: location.state?.macros,
         foodPref: location.state?.foodPref
-    }
+    }), [location.state]);
 
     const canGenerate = Array.isArray(generationInputs.ingredients)
         && generationInputs.macros
@@ -32,8 +32,9 @@ function Recipes(){
     const [isGenerating, setIsGenerating] = useState(false);
     const [generationError, setGenerationError] = useState("");
     const generationInFlight = useRef(false);
+    const autoGenerationStarted = useRef(false);
 
-    async function generateRecipe() {
+    const generateRecipe = useCallback(async () => {
         if (!canGenerate) {
             setGenerationError("Your selections are missing. Return to ingredients and submit again.")
             return;
@@ -47,22 +48,46 @@ function Recipes(){
         setGenerationError("");
 
         try {
-            //todo: this is a placeholder for now
+            const response = await fetch("/api/assistant/recipe", {
+                method: "POST",
+                headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify(generationInputs),
+            });
+
+            const data = await response.json();
+            if (!response.ok) {
+                setGenerationError(data.error || "Could not generate a recipe. Please try again.");
+                return;
+            }
+            if (!data.recipe) {
+                setGenerationError("The assistant returned no recipe. Please try again.");
+                return;
+            }
             const newRecipe = {
-                ...recipes[recipeIndex],
-                name: "Generated recipe preview"
+                ...data.recipe,
+                aiGenerated: data.aiGenerated,
+                targetsMet: data.targetsMet,
+                targetMisses: data.targetMisses
             };
             setRecipes((previous) => [...previous, newRecipe]);
             setRecipeIndex(recipes.length);
         } catch (error) {
-            const message = "Could not generate a recipe. Please try again.";
-            console.log(message);
-            setGenerationError(message);
+            setGenerationError(error.message || "Could not generate a recipe. Please try again.");
         } finally {
             generationInFlight.current = false;
             setIsGenerating(false);
         }
-    }
+    }, [canGenerate, generationInputs, recipes.length]);
+
+    useEffect(() => {
+            if (!hasSearchResults || !canGenerate || recipes.length >0 || autoGenerationStarted.current) {
+                return;
+            }
+            autoGenerationStarted.current = true;
+            generateRecipe();
+        }, [hasSearchResults, canGenerate, recipes.length, generateRecipe]);
 
     return (
         <main className="recipes">
@@ -72,9 +97,19 @@ function Recipes(){
             )}
 
             {generationError !== "" && (
-                <p role="alert">{ generationError }</p>
-            )
-            }
+                <>
+                    <p role="alert">{ generationError }</p>
+                    {canGenerate &&
+                        (<button
+                            type="button"
+                            className="recipe-back-link"
+                            onClick={generateRecipe}
+                            disabled={isGenerating}
+                        >
+                            Retry Generation?
+                        </button>)}
+                </>
+            )}
 
             {recipes.length === 0 ? (
                 <>
