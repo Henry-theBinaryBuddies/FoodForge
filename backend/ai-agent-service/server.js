@@ -171,7 +171,12 @@ app.use(function (req, res) {
     res.status(404).json({ error: "Endpoint not found." });
 });
 
-app.listen(PORT, function () {
-    console.log("ai-agent-service running at http://localhost:" + PORT +
-        (isMockMode() ? " (mock mode: no Groq calls; set AI_MODE=live to use Groq)" : " (live mode: Groq)"));
-});
+//only listen when run directly (npm start); the tests import `app` and listen on their own port
+if (require.main === module) {
+    app.listen(PORT, function () {
+        console.log("ai-agent-service running at http://localhost:" + PORT +
+            (isMockMode() ? " (mock mode: no Groq calls; set AI_MODE=live to use Groq)" : " (live mode: Groq)"));
+    });
+}
+
+module.exports = { app };
