@@ -54,11 +54,6 @@ function Recipes(){
         setCanRetry(false);
 
         try {
-            const previousRecipes = recipes.map((recipe) => ({
-                name: recipe.name,
-                ingredients: recipe.ingredients.map((ingredient) => ingredient.name)
-            }));
-
             const data = await apiRequest("/api/assistant/recipe", {
                 method: "POST",
                 headers: {
@@ -77,6 +72,7 @@ function Recipes(){
             const newRecipe = {
                 ...data.recipe,
                 aiGenerated: data.aiGenerated,
+                isDraft: data.saved === false && !data.alreadyInDatabase,
                 targetsMet: data.targetsMet,
                 targetMisses: data.targetMisses,
                 nutritionComplete: data.nutritionComplete,
@@ -167,6 +163,12 @@ function Recipes(){
                 </>
             ) : (
                 <RecipeCard recipe={recipes[recipeIndex]} />
+            )}
+            {recipes[recipeIndex]?.isDraft && (
+                <Link to="/library/new" className="recipe-back-link"
+                    state={{ draft: recipes[recipeIndex] }}>
+                    Review and Save
+                </Link>
             )}
             {recipes.length > 0 && (
                 <div className="recipe-navigation">

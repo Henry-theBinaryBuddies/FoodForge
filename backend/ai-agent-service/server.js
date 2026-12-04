@@ -3,7 +3,7 @@ const express = require("express");
 const { askGroq } = require("./ai");
 const { z } = require("zod");
 const { runAgent } = require("./agent");
-const { getAllowedValues, saveRecipe } = require("./tools");
+const { getAllowedValues } = require("./tools");
 const { buildTargets } = require("./targets");
 const { isMockMode } = require("./mockGroq");
 
@@ -130,20 +130,10 @@ app.post("/assistant/recipe", async function (req, res) {
             ingredientNames: [...usable, ...allowed.staples],
         }, cancel.signal);
 
-        //DATABASE: save it so recipe search can find it next time. Only with complete nutrition:
-        //missing USDA data means the macros are too low, and search filters on them.
-        //not saving never stops the user from seeing the recipe
-        //mock recipes are samples, not AI work, so they never go in the database
-        let saved = { saved: false };
-        if (result.nutritionComplete && !isMockMode()) {
-            saved = await saveRecipe(result.recipe, selections);
-        }
+        //Generation returns a draft. Only the user's Save action inserts a recipe.
         res.json({
             ...result,
-            //the saved copy has its database id (and a new name if another recipe had that name)
-            recipe: saved.recipe ? { ...result.recipe, ...saved.recipe } : result.recipe,
-            saved: saved.saved,
-            ...(saved.duplicate && { alreadyInDatabase: true }),
+            saved: false,
             aiGenerated: true,
             ...(isMockMode() && { mock: true }),
         });

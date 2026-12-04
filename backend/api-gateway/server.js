@@ -107,6 +107,14 @@ app.get("/api/recipes/:id", (req, res) =>
 app.post("/api/recipes", (req, res) =>
     forward(res, "recipe", "/recipes", { method: "POST", body: req.body, timeoutMs: 20000 }));
 
+//forwards the edited recipe to the recipe service
+app.put("/api/recipes/:id", (req, res) =>
+    forward(res, "recipe", `/recipes/${encodeURIComponent(req.params.id)}`, {
+        method: "PUT",
+        body: req.body,
+        timeoutMs: 20000,
+    }));
+
 //starter (seed) recipes can't be deleted; the recipe service answers 403 for those
 app.delete("/api/recipes/:id", (req, res) =>
     forward(res, "recipe", `/recipes/${encodeURIComponent(req.params.id)}`, { method: "DELETE" }));

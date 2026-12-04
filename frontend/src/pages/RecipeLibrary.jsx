@@ -1,7 +1,11 @@
 import {useState, useEffect} from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
+import './Recipes.css';
 import apiRequest from '../services/api.js';
 
 function RecipeLibrary() {
+    const location = useLocation();
+    const navigate = useNavigate();
     const [recipes, setRecipes] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState("");
@@ -41,7 +45,19 @@ function RecipeLibrary() {
     return (
         <main className="recipes">
             <h1>Recipe Library</h1>
-            {isLoading ? <p role="status">Loading...</p> : error ? <p role="alert">{error}</p> : recipes.map(recipe => <p key={recipe.recipeID}>{recipe.name}</p>)}
+            {location.state?.message && (
+                <div>
+                    <p role="status">{location.state.message}</p>
+                    <button type="button" onClick={() => navigate("/library", { replace: true, state: null })}>
+                        Dismiss
+                    </button>
+                </div>
+            )}
+            {isLoading ? <p role="status">Loading...</p> : error ? <p role="alert">{error}</p> : recipes.length === 0 ? <p>No saved recipes yet.</p> : recipes.map(recipe => (
+                <p key={recipe.recipeID}>
+                    <Link to={`/library/${recipe.recipeID}`}>{recipe.name}</Link>
+                </p>
+            ))}
         </main>
     );
 }
