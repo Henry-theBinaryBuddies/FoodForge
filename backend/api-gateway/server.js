@@ -72,6 +72,10 @@ app.get("/api/health", async function (req, res) {
 app.get("/api/options", (req, res) =>
     forward(res, "recipe", "/options"));
 
+//Recipe review uses the same pantry-staple rules as the recipe service.
+app.get("/api/rules", (req, res) =>
+    forward(res, "recipe", "/rules"));
+
 //RECIPES
 app.post("/api/recipe/search", (req, res) =>
     forward(res, "recipe", "/recipe/search", { method: "POST", body: req.body }));
