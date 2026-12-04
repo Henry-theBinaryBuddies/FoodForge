@@ -1,6 +1,7 @@
 import {useState, useEffect} from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import './Recipes.css';
+import './RecipeLibrary.css';
 import apiRequest from '../services/api.js';
 
 function RecipeLibrary() {
@@ -43,21 +44,30 @@ function RecipeLibrary() {
     }, []);
 
     return (
-        <main className="recipes">
-            <h1>Recipe Library</h1>
-            {location.state?.message && (
-                <div>
-                    <p role="status">{location.state.message}</p>
-                    <button type="button" onClick={() => navigate("/library", { replace: true, state: null })}>
-                        Dismiss
-                    </button>
-                </div>
-            )}
-            {isLoading ? <p role="status">Loading...</p> : error ? <p role="alert">{error}</p> : recipes.length === 0 ? <p>No saved recipes yet.</p> : recipes.map(recipe => (
-                <p key={recipe.recipeID}>
-                    <Link to={`/library/${recipe.recipeID}`}>{recipe.name}</Link>
-                </p>
-            ))}
+        <main className="recipes recipe-library-page">
+            <div className="recipes recipe-library">
+                <h1>Recipe Library</h1>
+                {location.state?.message && (
+                    <div className="recipe-library-notice">
+                        <p role="status">{location.state.message}</p>
+                        <button type="button" onClick={() => navigate("/library", { replace: true, state: null })}>
+                            Dismiss
+                        </button>
+                    </div>
+                )}
+                <ul className="recipe-library-list">
+                    {recipes.map((recipe) => (
+                        <li key={recipe.recipeID}>
+                            <Link
+                                to={`/library/${recipe.recipeID}`}
+                                className="recipe-library-link"
+                            >
+                                {recipe.name}
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
+            </div>
         </main>
     );
 }
