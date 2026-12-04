@@ -120,6 +120,13 @@ async function getAllowedValues() {
     if (!response.ok) throw new Error(`Recipe service /options returned ${response.status}`);
     const data = await response.json();
 
+    //pantry staples and diet rules (db/rules.js in the recipe service)
+    const rulesResponse = await callService(recipeServiceUrl("/rules"), {
+        headers: { "x-api-key": process.env.SERVICE_API_KEY },
+    });
+    if (!rulesResponse.ok) throw new Error(`Recipe service /rules returned ${rulesResponse.status}`);
+    const rules = await rulesResponse.json();
+
     //foodPref is a list of categories, each with toggles: [{ name: "Italian" }, ...]
     const prefNames = (category) =>
         data.foodPref.find((c) => c.name === category).toggles.map((t) => t.name);
@@ -133,10 +140,56 @@ async function getAllowedValues() {
         macros: Object.fromEntries(
             data.macros.map((m) => [m.name, Object.fromEntries(m.toggles.map((t) => [t.name, t.description]))])
         ),
+        staples: rules.staples,                 //["Oil", "Salt", ...] usable in any recipe
+        dietExclusions: rules.dietExclusions,   //{ Vegan: ["Beef", "Cheese", ...], ... }
+        minSelectedUsed: rules.minSelectedUsed, //a recipe must use at least this many of the user's ingredients
     };
     return allowed;
 }
 
+//RECIPE RULES: ingredient/staple enforcement, dietary validation, and saving are done by the
+//recipe service (it owns the database the rules protect). selections = { ingredients, foodPref } from the user.
+
+function recipeServiceUrl(path) {
+    return (process.env.RECIPE_SERVICE_URL || "http://localhost:4001") + path;
+}
+
+function postToRecipeService(path, body, signal) {
+    return callService(recipeServiceUrl(path), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-api-key": process.env.SERVICE_API_KEY },
+        body: JSON.stringify(body),
+    }, signal);
+}
+
+//checks a draft recipe against the rules
+//returns { valid: true, recipe } (names spelled as in the database, correct diet labels)
+//     or { valid: false, problems: ["...", ...] } (written so the model can fix them)
+//throws if the recipe service can't be reached: a recipe that wasn't checked is never shown or saved
+async function validateRecipe(recipe, selections, signal) {
+    const response = await postToRecipeService("/recipe/validate", { recipe, selections }, signal);
+    if (!response.ok) throw new Error(`Recipe service /recipe/validate returned ${response.status}`);
+    return await response.json();
+}
+
+//saves a finished recipe to the database (the recipe service checks it again first)
+//returns { saved: true, recipe } (new), { saved: false, duplicate: true, recipe } (already there),
+//     or { saved: false, error } (not saved; the caller can still show the recipe)
+async function saveRecipe(recipe, selections, signal) {
+    try {
+        const response = await postToRecipeService("/recipe", { recipe, selections }, signal);
+        const body = await response.json();
+        if (!response.ok) {
+            console.error("Recipe not saved:", body.error, body.problems ?? "");
+            return { saved: false, error: body.error };
+        }
+        return body;
+    } catch (err) {
+        console.error("Recipe not saved:", err.message);
+        return { saved: false, error: "The recipe service could not be reached." };
+    }
+}
+
 const toolHandlers = { searchRecipes, getIngredientNutrition };
 
-module.exports = { getToolSchemas, toolHandlers, getAllowedValues, lookupNutrition };
+module.exports = { getToolSchemas, toolHandlers, getAllowedValues, lookupNutrition, validateRecipe, saveRecipe };

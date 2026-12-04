@@ -85,7 +85,7 @@ function findRecipes(db, { ingredients, macros, foodPref }, limit = 4) {
 
     const sql = `
     SELECT r.recipeID, r.name, r.description, r.instructions,
-           r.calories, r.protein, r.fat, r.carbs,
+           r.calories, r.protein, r.fat, r.carbs, r.servings, r.servingSizeGrams,
            c.name AS cuisine,
            -- pantry staples (isStaple = 1) are assumed on hand, so they are left out of both counts
            SUM(CASE WHEN i.isStaple = 0 AND i.name IN (${placeholders(picked)}) THEN 1 ELSE 0 END) AS matchedCount,

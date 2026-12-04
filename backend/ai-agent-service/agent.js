@@ -1,6 +1,6 @@
 const Groq = require("groq-sdk");
 const { computeNutrition } = require("./nutrition");
-const { getToolSchemas, toolHandlers, getAllowedValues } = require("./tools");
+const { getToolSchemas, toolHandlers, getAllowedValues, validateRecipe } = require("./tools");
 const { buildRecipeSchema } = require("./recipeSchema");
 const { checkTargets } = require("./targets");
 const { createTimer, createDeadline } = require("./timing");
@@ -15,27 +15,28 @@ const MAX_RATE_LIMIT_WAIT_MS = 15000; //longest we'll wait when Groq says "try a
 //PHASE 1 instructions: how to research
 const SYSTEM_PROMPT = `You are FoodForge's recipe assistant.
 1. First use searchRecipes to check whether the database already has a recipe for the user's ingredients. If it does, recommend it.
-2. If none matches, create a new recipe built around the user's ingredients. You may add a few basic extras (cooking oil, butter, garlic, soy sauce, spices).
-3. Call getIngredientNutrition ONCE with every ingredient that adds calories, including extras like oil or butter, to confirm each one has USDA data.
+2. If none matches, create a new recipe built around the user's ingredients. Use ONLY the user's ingredients and the pantry staples listed in the request: the user may not have anything else. Respect every diet the user requires.
+3. Call getIngredientNutrition ONCE with every ingredient that adds calories, including staples like oil, to confirm each one has USDA data.
    Use common, specific food names: "white rice" not "rice", "chicken breast" not "chicken", "olive oil" not "oil".
 4. If a lookup fails, try one simpler name once; otherwise leave that ingredient out.
 5. If the user gives nutrition targets, choose quantities and servings so ONE serving fits them, using the nutrition data you looked up.
 6. When your research is finished, reply with only the word DONE. Do not write the recipe yet.`;
 
 //PHASE 2 instructions: the exact shape RecipeCard.jsx renders, using only the app's allowed values
-function recipeFormat({ ingredients, cuisines, diets, flavors }) {
+//ingredientNames: the only names allowed (the user's ingredients + pantry staples)
+function recipeFormat({ cuisines, diets, flavors }, ingredientNames) {
     return `Research is over: do not call any more tools. Use only the data you already have
 (nutrition is calculated by our code from your quantities, so do not include calories or macros). Now write the final recipe as a JSON object with exactly these keys:
 - "name": string, the recipe title
 - "description": string, one sentence
 - "cuisine": one of ${JSON.stringify(cuisines)}
-- "diets": array, only values from ${JSON.stringify(diets)}, and only ones the recipe truly meets (may be empty)
+- "diets": array, only values from ${JSON.stringify(diets)} (FoodForge checks these against the ingredients)
 - "flavors": array, only values from ${JSON.stringify(flavors)}
 - "servings": whole number
 - "ingredients": array of objects { "name": string, "quantity": number, "unit": "g" or "ml", "lookup": string }.
   "quantity" is the weight in grams (or ml for liquids) of the raw or dry ingredient.
   "lookup" is the specific food name you used with getIngredientNutrition, e.g. "white rice".
-  For "name", if the ingredient is in this list, spell it exactly as listed: ${JSON.stringify(ingredients)}
+  "name" MUST be one of these, spelled exactly as listed (no other ingredients allowed): ${JSON.stringify(ingredientNames)}
 - "instructions": string, numbered steps like "1. ... 2. ..."
 Return only the JSON object.`;
 }
@@ -56,11 +57,14 @@ async function callGroq(label, body, timed, deadline) {
     }
 }
 
-async function runAgent(goal, targets = []) {
+//rules: { selections, ingredientNames }
+// selections      - what the user picked ({ ingredients, foodPref }); every draft is checked against them
+// ingredientNames - the only ingredient names the model may use (user's ingredients that fit their diets + staples)
+async function runAgent(goal, targets = [], rules) {
     const timer = createTimer();
     const deadline = createDeadline(AGENT_BUDGET_MS);
     try {
-        const result = await runSteps(goal, targets, timer.timed, deadline);
+        const result = await runSteps(goal, targets, rules, timer.timed, deadline);
         return { ...result, timing: timer.summary() };
     } catch (err) {
         //time ran out, either the whole run (75 s) or one Groq call (10 s)
@@ -73,7 +77,7 @@ async function runAgent(goal, targets = []) {
     }
 }
 
-async function runSteps(goal, targets, timed, deadline) {
+async function runSteps(goal, targets, rules, timed, deadline) {
     //maxRetries 0: a call never runs past its timeout; callGroq handles short 429 waits itself
     groq ??= new Groq({ apiKey: process.env.GROQ_API_KEY, timeout: GROQ_CALL_TIMEOUT_MS, maxRetries: 0 });
 
@@ -117,7 +121,7 @@ async function runSteps(goal, targets, timed, deadline) {
     }
 
     //PHASE 2: write the recipe as JSON, check it, allow one correction
-    messages.push({ role: "user", content: recipeFormat(allowed) });
+    messages.push({ role: "user", content: recipeFormat(allowed, rules.ingredientNames) });
 
     const MAX_ATTEMPTS = 3;
     let best = null;   //the latest valid recipe, in case later attempts fail
@@ -146,8 +150,33 @@ async function runSteps(goal, targets, timed, deadline) {
         const reply = final.choices[0].message.content;
         const check = RecipeSchema.safeParse(JSON.parse(reply));
 
+        //RECIPE RULES (recipe service): only the user's ingredients + pantry staples, the user's diets
+        //respected, real cuisine/flavors. A recipe that fails is never shown or saved.
+        let ruleProblems = [];
+        let recipe;
         if (check.success) {
-            const recipe = check.data;
+            let verdict;
+            try {
+                verdict = await timed(`rules check ${attempt}`, () =>
+                    validateRecipe(check.data, rules.selections, deadline.signal));
+            } catch (err) {
+                if (best) return best;   //an earlier attempt already passed the rules
+                throw err;               //unchecked recipes are never returned
+            }
+            if (verdict.valid) {
+                //names spelled as in the database, diet labels worked out from the ingredients.
+                //the ingredient order is unchanged, so the model's USDA lookup names still line up
+                recipe = {
+                    ...verdict.recipe,
+                    ingredients: verdict.recipe.ingredients.map((ing, i) =>
+                        ({ ...ing, lookup: check.data.ingredients[i].lookup })),
+                };
+            } else {
+                ruleProblems = verdict.problems;
+            }
+        }
+
+        if (recipe) {
             const { sources, ...macros } = await timed(`nutrition calc ${attempt}`, () =>
                 computeNutrition(recipe.ingredients, recipe.servings, deadline.signal));
             //an ingredient without data counts as unknown, not zero: the totals can't be trusted against targets
@@ -178,10 +207,16 @@ async function runSteps(goal, targets, timed, deadline) {
             continue;
         }
 
-        //tell the model exactly what was wrong, using zod's own messages
-        const problems = check.error.issues.map((i) => i.path.join(".") + ": " + i.message).join("; ");
+        //tell the model exactly what was wrong: zod's messages for a bad shape, the rule problems otherwise
+        const problems = check.success
+            ? ruleProblems.join(" ")
+            : check.error.issues.map((i) => i.path.join(".") + ": " + i.message).join("; ");
         messages.push({ role: "assistant", content: reply });
-        messages.push({ role: "user", content: "That JSON is invalid: " + problems + ". Return the corrected full JSON object." });
+        messages.push({
+            role: "user",
+            content: (check.success ? "That recipe breaks FoodForge's rules: " : "That JSON is invalid: ") +
+                problems + " Return the corrected full JSON object.",
+        });
     }
 
     if (best) {

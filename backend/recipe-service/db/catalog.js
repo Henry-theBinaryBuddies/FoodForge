@@ -10,6 +10,9 @@
 //  the database (isStaple = 1) so recipes can list everything they use, but they are never shown as options
 //  and recipe search should assume the user has them
 
+//used by dietExclusions below (not vegetarian, so not vegan either)
+const MEAT_AND_FISH = ["Tuna", "Hamburger", "Chicken", "Beef", "Fish", "Pork", "Broth"];
+
 module.exports = {
     categories: [
         {
@@ -109,7 +112,7 @@ module.exports = {
             "Sugar", "Brown Sugar", "Honey", "Cornstarch",
             "Mayonnaise", "Peanut Butter", "Lemon Juice",
             "Chili Powder", "Chili Flakes", "Cumin", "Paprika", "Oregano",
-            "Italian Seasoning", "Curry Powder", "Garam Masala",
+            "Italian Seasoning", "Curry Powder", "Garam Masala", "Water",
         ],
     },
 
@@ -132,6 +135,22 @@ module.exports = {
         { name: "Vegan", img: "/images/vegan.webp" },
         { name: "Gluten-Free", img: "/images/gluten-free.webp" },
     ],
+
+    //DIET RULES: ingredients a recipe may NOT contain to count as that diet (selectable ingredients or staples)
+    //seed.js copies these into the DIETEXCLUSION table. db/rules.js uses them to:
+    // -reject AI recipes that break a diet the user selected
+    // -give every AI recipe the correct diet labels
+    // -stop seeding if a recipe in recipes.js claims a diet it breaks
+    //conservative on purpose: "Broth" may be chicken broth, "Soy Sauce" and "Oats" usually contain gluten
+    dietExclusions: {
+        Vegetarian: MEAT_AND_FISH,
+        Vegan: [
+            ...MEAT_AND_FISH,
+            "Eggs", "Milk", "Yogurt", "Cheese", "Cottage Cheese", "Butter", "Cream",
+            "Honey", "Mayonnaise",
+        ],
+        "Gluten-Free": ["Pasta", "Bread", "Crackers", "Cereal", "Tortillas", "Soy Sauce", "Oats"],
+    },
 
     flavors: [
         { name: "Mild", img: "/images/mild.webp" },

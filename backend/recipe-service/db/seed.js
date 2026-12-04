@@ -6,6 +6,8 @@
 //creates any missing tables/columns
 //adds or updates the categories, ingredients, pantry staples, cuisines, diets, and flavors from catalog.js
 //(nothing is deleted. an item removed from catalog.js stays in the database)
+//replaces the diet rules (DIETEXCLUSION) with dietExclusions from catalog.js
+//checks every seed recipe's diets against those rules: claiming a diet it breaks stops the seed
 //for each recipe in recipes.js
 // -not in the database >> inserts it (source = 'seed')
 // -already in there as a seed recipe >> updates it to match recipes.js
@@ -14,6 +16,7 @@
 const { openDatabase, DB_PATH } = require("./database");
 const catalog = require("./catalog");
 const recipes = require("./recipes");
+const { getDietExclusions, dietConflicts, dietsMet, servingSizeGrams } = require("./rules");
 
 //HELPERS
 //looks up ID by name
@@ -36,7 +39,7 @@ function idMap(db, table, idColumn) {
 
 //SEED
 const db = openDatabase();
-const stats = { added: 0, updated: 0, skipped: [] };
+const stats = { added: 0, updated: 0, skipped: [], unlabeled: [] };
 
 db.exec("BEGIN");
 try {
@@ -89,17 +92,28 @@ try {
     const flavorIDs = idMap(db, "FLAVORPROFILE", "flavorID");
     const stapleNames = new Set(catalog.staples.items);
 
+    //diet rules: catalog.js is the only source, so replace them all
+    db.exec("DELETE FROM DIETEXCLUSION");
+    const insertExclusion = db.prepare("INSERT INTO DIETEXCLUSION (dietID, ingredientID) VALUES (?, ?)");
+    for (const [diet, names] of Object.entries(catalog.dietExclusions)) {
+        const dietID = lookup(dietIDs, diet, "diet", "dietExclusions");
+        for (const name of new Set(names)) {
+            insertExclusion.run(dietID, lookup(ingredientIDs, name, "ingredient", `dietExclusions.${diet}`));
+        }
+    }
+    const exclusions = getDietExclusions(db);
+
     //recipes
     const findRecipe = db.prepare("SELECT recipeID, source FROM RECIPE WHERE name = ?");
     const insertRecipe = db.prepare(`
         INSERT INTO RECIPE
-            (name, description, instructions, calories, protein, fat, carbs, cuisineID, source)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'seed')
+            (name, description, instructions, calories, protein, fat, carbs, cuisineID, servings, servingSizeGrams, source)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'seed')
     `);
     const updateRecipe = db.prepare(`
         UPDATE RECIPE
         SET name = ?, description = ?, instructions = ?, calories = ?,
-            protein = ?, fat = ?, carbs = ?, cuisineID = ?
+            protein = ?, fat = ?, carbs = ?, cuisineID = ?, servings = ?, servingSizeGrams = ?
         WHERE recipeID = ?
     `);
     const clearLinks = [
@@ -123,6 +137,12 @@ try {
                 `Recipe "${r.name}" must have at least one ingredient that is not a pantry staple.`
             );
         }
+        if (r.servings !== undefined && !(Number.isInteger(r.servings) && r.servings > 0)) {
+            throw new Error(`Recipe "${r.name}": servings must be a whole number above 0.`);
+        }
+        if (r.servingSizeGrams !== undefined && !(typeof r.servingSizeGrams === "number" && r.servingSizeGrams > 0)) {
+            throw new Error(`Recipe "${r.name}": servingSizeGrams must be a number of grams above 0.`);
+        }
 
         const fields = [
             r.name,
@@ -133,7 +153,27 @@ try {
             r.fat,
             r.carbs,
             lookup(cuisineIDs, r.cuisine, "cuisine", r.name),
+            r.servings ?? 1,
+            //written in recipes.js, or worked out when every quantity is in g or ml, otherwise unknown (null)
+            r.servingSizeGrams ?? servingSizeGrams(
+                r.ingredients.map(([, quantity = null, unit = null]) => ({ quantity, unit })),
+                r.servings ?? 1
+            ),
         ];
+
+        //DIETARY VALIDATION: a recipe may not claim a diet one of its ingredients breaks
+        const names = r.ingredients.map(([name]) => name);
+        const conflicts = dietConflicts(exclusions, names);
+        for (const diet of r.diets ?? []) {
+            if (conflicts[diet]?.length > 0) {
+                throw new Error(
+                    `Recipe "${r.name}" is labeled ${diet} but uses ${conflicts[diet].join(", ")}. ` +
+                    `Remove the label or the ingredient (rules are dietExclusions in db/catalog.js).`
+                );
+            }
+        }
+        const missed = dietsMet(exclusions, names).filter((diet) => !(r.diets ?? []).includes(diet));
+        if (missed.length > 0) stats.unlabeled.push(`${r.name}: ${missed.join(", ")}`);
 
         let recipeID;
         const existing = findRecipe.get(r.name);
@@ -184,11 +224,15 @@ console.log(`  Seed recipes updated: ${stats.updated}`);
 for (const name of stats.skipped) {
     console.warn(`  Skipped "${name}": an AI recipe with that name already exists.`);
 }
+//not an error (a label can be left off on purpose), but search won't find these under that diet
+for (const line of stats.unlabeled) {
+    console.warn(`  Note: could also be labeled ${line}`);
+}
 
 const count = (sql) => db.prepare(sql).get().n;
 console.log("");
 for (const table of [
-    "INGREDIENTCATEGORY", "CUISINE", "DIET", "FLAVORPROFILE",
+    "INGREDIENTCATEGORY", "CUISINE", "DIET", "FLAVORPROFILE", "DIETEXCLUSION",
     "RECIPEINGREDIENT", "RECIPEDIET", "RECIPEFLAVOR",
 ]) {
     console.log(`  ${table.padEnd(18)} ${count(`SELECT COUNT(*) AS n FROM ${table}`)} rows`);
