@@ -3,6 +3,7 @@ import { Routes, Route } from "react-router";
 import About from "./pages/About.jsx";
 import Home from "./pages/Home.jsx";
 import Recipes from "./pages/Recipes.jsx";
+import RecipeLibrary from "./pages/RecipeLibrary.jsx";
 
 import "./App.css";
 
@@ -15,6 +16,7 @@ function App() {
             <Route path="/" element={<Home />} />
             <Route path="/about" element={<About />} />
             <Route path="/recipes" element={<Recipes />} />
+            <Route path="/library" element={<RecipeLibrary />} />
         </Routes>
       </>
   );
