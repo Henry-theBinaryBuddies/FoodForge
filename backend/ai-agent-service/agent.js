@@ -4,6 +4,7 @@ const { getToolSchemas, toolHandlers, getAllowedValues, validateRecipe } = requi
 const { buildRecipeSchema } = require("./recipeSchema");
 const { checkTargets } = require("./targets");
 const { createTimer, createDeadline } = require("./timing");
+const { setTimeout: sleep } = require("node:timers/promises");   //a wait that a signal can cut short
 
 const MAX_STEPS = 5;   //guardrail: never more than 5 rounds with Groq
 const AGENT_BUDGET_MS = Number(process.env.AGENT_BUDGET_MS) || 75000;   //whole run, under the gateway's 90 s
@@ -52,7 +53,7 @@ async function callGroq(label, body, timed, deadline) {
         const canWait = err.status === 429 && waitMs > 0 && waitMs <= MAX_RATE_LIMIT_WAIT_MS
             && waitMs < deadline.remaining() - 15000;   //leave time for the retried call
         if (!canWait) throw err;
-        await timed("rate-limit wait", () => new Promise((resolve) => setTimeout(resolve, waitMs)));
+        await timed("rate-limit wait", () => sleep(waitMs, undefined, { signal: deadline.signal }));
         return await timed(`${label} retry`, () => groq.chat.completions.create(body, { signal: deadline.signal }));
     }
 }
@@ -60,13 +61,20 @@ async function callGroq(label, body, timed, deadline) {
 //rules: { selections, ingredientNames }
 // selections      - what the user picked ({ ingredients, foodPref }); every draft is checked against them
 // ingredientNames - the only ingredient names the model may use (user's ingredients that fit their diets + staples)
-async function runAgent(goal, targets = [], rules) {
+// cancelSignal    - fires if the user hangs up; every Groq call, tool call and wait then stops
+async function runAgent(goal, targets = [], rules, cancelSignal) {
     const timer = createTimer();
-    const deadline = createDeadline(AGENT_BUDGET_MS);
+    const deadline = createDeadline(AGENT_BUDGET_MS, cancelSignal);
+    const cancelled = () => Object.assign(new Error("The request was cancelled."), { status: 499 });
     try {
         const result = await runSteps(goal, targets, rules, timer.timed, deadline);
+        if (cancelSignal?.aborted) throw cancelled();   //nobody is waiting for it: don't save it
         return { ...result, timing: timer.summary() };
     } catch (err) {
+        //the user left: checked first, because a cancel also fires the deadline signal
+        if (cancelSignal?.aborted) {
+            throw err.status === 499 ? err : Object.assign(cancelled(), { cause: err });
+        }
         //time ran out, either the whole run (75 s) or one Groq call (10 s)
         if (deadline.signal.aborted || err instanceof Groq.APIConnectionTimeoutError) {
             throw Object.assign(new Error("The agent ran out of time."), { status: 504, cause: err });

@@ -23,6 +23,14 @@ async function forward(res, serviceName, path, { method = "GET", body, query } =
     const url = new URL(path, SERVICES[serviceName]);
     if (query) url.search = new URLSearchParams(query).toString();
 
+    //CANCELLATION: if the browser hangs up, stop waiting and hang up on the service too
+    //(the AI service sees that and stops its run). "close" also fires after a normal reply, hence the check
+    const clientGone = new AbortController();
+    res.on("close", () => {
+        if (!res.writableFinished) clientGone.abort();
+    });
+    const timeout = AbortSignal.timeout(serviceName === "ai" ? 90000 : 10000);
+
     try {
         const response = await fetch(url, {
             method,
@@ -32,7 +40,7 @@ async function forward(res, serviceName, path, { method = "GET", body, query } =
             },
             body: body !== undefined ? JSON.stringify(body) : undefined,
             //the AI service makes several Groq calls, so it gets longer
-            signal: AbortSignal.timeout(serviceName === "ai" ? 90000 : 10000),
+            signal: AbortSignal.any([timeout, clientGone.signal]),
         });
 
         //read as text first: a 204 has no body, so calling .json() on it would throw
@@ -41,6 +49,11 @@ async function forward(res, serviceName, path, { method = "GET", body, query } =
         if (!text) return res.end();
         res.type(response.headers.get("content-type") || "application/json").send(text);
     } catch (err) {
+        //the browser left: there is no one to answer
+        if (clientGone.signal.aborted) {
+            console.log(`Client hung up; cancelled the ${serviceName} request`);
+            return;
+        }
         //AbortSignal.timeout fires a "TimeoutError": the service is up but too slow
         if (err.name === "TimeoutError") {
             console.error(`Gateway timed out waiting for ${serviceName} service`);

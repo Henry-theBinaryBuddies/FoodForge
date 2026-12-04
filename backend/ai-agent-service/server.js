@@ -74,6 +74,13 @@ app.post("/assistant/recipe", async function (req, res) {
     }
     const selections = parsed.data;
 
+    //CANCELLATION: if the caller hangs up (user left the page, gateway gave up), stop the agent run
+    //"close" also fires after a normal response, so only cancel if we hadn't finished answering
+    const cancel = new AbortController();
+    res.on("close", () => {
+        if (!res.writableFinished) cancel.abort();
+    });
+
     try {
         //every selection must be a real option from GET /options (keeps arbitrary text out of the prompt)
         const allowed = await getAllowedValues();
@@ -117,7 +124,7 @@ app.post("/assistant/recipe", async function (req, res) {
         const result = await runAgent(goal, targets, {
             selections,
             ingredientNames: [...usable, ...allowed.staples],
-        });
+        }, cancel.signal);
 
         //DATABASE: save it so recipe search can find it next time. Only with complete nutrition:
         //missing USDA data means the macros are too low, and search filters on them.
@@ -135,6 +142,11 @@ app.post("/assistant/recipe", async function (req, res) {
             aiGenerated: true,
         });
     } catch (err) {
+        //nobody is listening any more, so there is no one to send an error to
+        if (cancel.signal.aborted) {
+            console.log("[agent] cancelled: the caller hung up");
+            return;
+        }
         console.error(err);
         if (err.status === 429) {
             return res.status(429).json({ error: "The assistant is busy right now. Please try again in a minute." });
