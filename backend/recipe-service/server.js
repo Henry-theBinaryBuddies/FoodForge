@@ -5,8 +5,8 @@ const { findRecipes } = require("./db/search");
 
 const { getOptions } = require("./db/options");
 const { getRules, checkRecipe } = require("./db/rules");
-const { saveAiRecipe, getRecipe, deleteRecipe, listRecipes } = require("./db/save");
-
+const { saveAiRecipe, getRecipe, deleteRecipe, listRecipes, createRecipe } = require("./db/save");
+const { calculateNutrition, NutritionUnavailableError } = require("./nutrition");
 const db = openDatabase();
 
 //stop early with a clear message if the database was never seeded
@@ -211,6 +211,41 @@ app.post("/recipe", function (req, res) {
     }
 });
 
+//create a recipe from the app's form or saves a reviewed AI recipe
+app.post("/recipes", async function (req,res) {
+
+    const { problems, recipe } = checkRecipe(db, req.body, { requireWeights: true });
+
+    if (problems.length > 0) {
+        return res.status(400).json({ error: "The recipe is not valid.", details: problems});
+    }
+
+      //real nutrition from the nutrition service; 503 and nothing saved if it's down
+      let nutrition;
+      try {
+          nutrition = await calculateNutrition(recipe.ingredients, recipe.servings);
+      } catch (err) {
+          if (err instanceof NutritionUnavailableError) {
+              return res.status(503).json({ error: "Nutrition data is unavailable right now, so the recipe was not saved. Please try again." });
+          }
+          throw err;
+      }
+    //who made it, ai or user
+    const source = req.body.aiGenerated === true ? "ai" : "user";
+
+    //save
+    const result = createRecipe(db, { ...recipe, ...nutrition }, source);
+
+    if (result.duplicate) {
+        return res.status(409).json({ error: `A recipe named '${recipe.name}' already exists.` })
+    }
+
+    res.status(201).json({ recipe: result.recipe, nutritionComplete:
+    nutrition.nutritionComplete });
+
+});
+
+
 app.get("/recipes", function (req, res) {
     res.json({ recipes: listRecipes(db) });
 });
@@ -266,6 +301,16 @@ app.use(function (req, res) {
         error: "Endpoint not found."
     })
 });
+
+//one consistent error shape everywhere
+//some errors were Express's HTML page when testing, need it to be a standard {error} shape
+  app.use(function (err, req, res, next) {
+      if (err.type === "entity.parse.failed") {
+          return res.status(400).json({ error: "The request body is not valid JSON." });
+      }
+      console.error(err);
+      res.status(500).json({ error: "Something went wrong in the recipe service." });
+  });
 
 // Start the server.
 app.listen(PORT, function () {
