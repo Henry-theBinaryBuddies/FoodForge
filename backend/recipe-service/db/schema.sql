@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS RECIPE (
     cuisineID INTEGER NOT NULL REFERENCES CUISINE (cuisineID),
     servings INTEGER NOT NULL DEFAULT 1 CHECK (servings > 0),
     servingSizeGrams REAL CHECK (servingSizeGrams IS NULL OR servingSizeGrams > 0),
-    source TEXT NOT NULL DEFAULT 'seed' CHECK (source IN ('seed', 'ai')),
+    source TEXT NOT NULL DEFAULT 'seed' CHECK (source IN ('seed', 'ai', 'user')),
     createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
