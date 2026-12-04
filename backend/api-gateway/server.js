@@ -19,7 +19,8 @@ app.use(express.json());
 //forwards a request to a service, adds the internal x-api-key, and passes the
 //service's status and body straight back (including an empty 204)
 //if the service cannot be reached: 502
-async function forward(res, serviceName, path, { method = "GET", body, query } = {}) {
+//timeoutMs: how long to wait for the service (default: 90 s for the AI service, 10 s for the others)
+async function forward(res, serviceName, path, { method = "GET", body, query, timeoutMs } = {}) {
     const url = new URL(path, SERVICES[serviceName]);
     if (query) url.search = new URLSearchParams(query).toString();
 
@@ -29,7 +30,7 @@ async function forward(res, serviceName, path, { method = "GET", body, query } =
     res.on("close", () => {
         if (!res.writableFinished) clientGone.abort();
     });
-    const timeout = AbortSignal.timeout(serviceName === "ai" ? 90000 : 10000);
+    const timeout = AbortSignal.timeout(timeoutMs ?? (serviceName === "ai" ? 90000 : 10000));
 
     try {
         const response = await fetch(url, {
@@ -89,6 +90,23 @@ app.get("/api/options", (req, res) =>
 app.post("/api/recipe/search", (req, res) =>
     forward(res, "recipe", "/recipe/search", { method: "POST", body: req.body }));
 
+//SAVED RECIPES (the recipe service's database): list, view, create and delete
+//the id is encoded so it can only ever be one path segment (no "../" tricks)
+app.get("/api/recipes", (req, res) =>
+    forward(res, "recipe", "/recipes"));
+
+app.get("/api/recipes/:id", (req, res) =>
+    forward(res, "recipe", `/recipes/${encodeURIComponent(req.params.id)}`));
+
+//creating a recipe makes the recipe service look up nutrition (up to 10 s per lookup),
+//so wait longer than that: otherwise we could answer 504 for a recipe that was then saved
+app.post("/api/recipes", (req, res) =>
+    forward(res, "recipe", "/recipes", { method: "POST", body: req.body, timeoutMs: 20000 }));
+
+//starter (seed) recipes can't be deleted; the recipe service answers 403 for those
+app.delete("/api/recipes/:id", (req, res) =>
+    forward(res, "recipe", `/recipes/${encodeURIComponent(req.params.id)}`, { method: "DELETE" }));
+
 //NUTRITION
 app.get("/api/nutrition", (req, res) =>
     forward(res, "nutrition", "/nutrition", { query: req.query }));
@@ -100,6 +118,15 @@ app.post("/api/assistant/recipe", (req, res) =>
 //default route: must stay below every route above
 app.use(function (req, res) {
     res.status(404).json({ error: "Endpoint not found." });
+});
+
+//errors are always { error } JSON, never Express's HTML page (which shows a stack trace and file paths)
+app.use(function (err, req, res, next) {
+    if (err.type === "entity.parse.failed") {
+        return res.status(400).json({ error: "The request body is not valid JSON." });
+    }
+    console.error(err);
+    res.status(500).json({ error: "Something went wrong in the API gateway." });
 });
 
 app.listen(PORT, function () {
