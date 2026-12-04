@@ -82,7 +82,9 @@ function Recipes(){
                 ...data.recipe,
                 aiGenerated: data.aiGenerated,
                 targetsMet: data.targetsMet,
-                targetMisses: data.targetMisses
+                targetMisses: data.targetMisses,
+                nutritionComplete: data.nutritionComplete,
+                nutritionSources: data.nutritionSources
             };
             setRecipes((previous) => [...previous, newRecipe]);
             setRecipeIndex(recipes.length);
@@ -121,13 +123,8 @@ function Recipes(){
                             disabled={isGenerating}
                         >
                             Retry Generation?
-                        </button>)}
-
-                    {!canRetry && (
-                        <Link to="/" className="recipe-back-link">
-                            Back to Ingredients
-                        </Link>
-                    )}
+                        </button>)
+                    }
                 </>
             )}
 
@@ -138,11 +135,11 @@ function Recipes(){
                             ? "No recipes match your ingredients and preferences."
                             : "Choose your ingredients to find recipes."}
                     </p>
-                    <Link to="/" className="recipe-back-link">
-                        {hasSearchResults
-                            ? "Back to the Ingredients"
-                            : "Choose your Ingredients"}
-                    </Link>
+                    {(recipes.length === 0 || (generationError !== "" && !canRetry)) && (
+                        <Link to="/" className="recipe-back-link">
+                            Back to Ingredients
+                        </Link>
+                    )}
                 </>
             ) : (
                 <RecipeCard recipe={recipes[recipeIndex]} />

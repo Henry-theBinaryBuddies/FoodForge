@@ -9,6 +9,9 @@
 //  add it to catalog.js (as a selectable ingredient with an image, or as a staple) or change the recipe
 // -every recipe needs at least one ingredient that is not a staple
 // -macros are per serving
+// -servings (optional, default 1): how many servings the ingredient quantities make
+// -servingSizeGrams (optional): about how much one serving weighs, in grams. leave it out if every quantity
+//  is in "g" or "ml" (seed.js works it out); otherwise it stays unknown until you add it
 // -entering ingredients are [name, quantity, unit]. use null for quantity/unit when it doesn't apply (like, add
 //  salt to taste)
 
@@ -27,6 +30,7 @@ module.exports = [
             "5. Add rice, chicken, egg, and soy sauce; toss over high heat for 3 minutes.",
         ].join("\n"),
         calories: 520, protein: 38, fat: 14, carbs: 60,
+        servingSizeGrams: 600,
         cuisine: "Chinese",
         ingredients: [
             ["Chicken", 150, "g"],
@@ -51,6 +55,7 @@ module.exports = [
             "5. Serve over rice.",
         ].join("\n"),
         calories: 540, protein: 40, fat: 18, carbs: 55,
+        servingSizeGrams: 550,
         cuisine: "Chinese",
         ingredients: [
             ["Beef", 150, "g"],
@@ -77,6 +82,7 @@ module.exports = [
             "4. Toss pasta with sauce and top with grated cheese.",
         ].join("\n"),
         calories: 650, protein: 36, fat: 22, carbs: 78,
+        servingSizeGrams: 545,
         cuisine: "Italian",
         ingredients: [
             ["Hamburger", 120, "g"],
@@ -101,6 +107,7 @@ module.exports = [
             "4. Combine with pasta, top with remaining cheese, and bake 20 minutes until bubbly.",
         ].join("\n"),
         calories: 690, protein: 26, fat: 30, carbs: 80,
+        servingSizeGrams: 265,
         cuisine: "Italian",
         ingredients: [
             ["Pasta", 100, "g dry"],
@@ -123,6 +130,7 @@ module.exports = [
             "5. Top with sliced chicken.",
         ].join("\n"),
         calories: 870, protein: 52, fat: 38, carbs: 80,
+        servingSizeGrams: 380,
         cuisine: "Italian",
         ingredients: [
             ["Chicken", 150, "g"],
@@ -150,6 +158,7 @@ module.exports = [
             "5. Top with shredded cheese and the salsa.",
         ].join("\n"),
         calories: 640, protein: 48, fat: 16, carbs: 75,
+        servingSizeGrams: 710,
         cuisine: "Mexican",
         ingredients: [
             ["Chicken", 150, "g"],
@@ -179,6 +188,7 @@ module.exports = [
             "4. Fill tortillas, top with diced tomato, and finish with a squeeze of lime.",
         ].join("\n"),
         calories: 480, protein: 18, fat: 9, carbs: 82,
+        servingSizeGrams: 590,
         cuisine: "Mexican",
         ingredients: [
             ["Tortillas", 3, "small"],
@@ -209,6 +219,7 @@ module.exports = [
             "5. Serve over rice.",
         ].join("\n"),
         calories: 630, protein: 45, fat: 24, carbs: 58,
+        servingSizeGrams: 835,
         cuisine: "Indian",
         ingredients: [
             ["Chicken", 170, "g"],
@@ -236,6 +247,7 @@ module.exports = [
             "4. Serve over rice.",
         ].join("\n"),
         calories: 490, protein: 16, fat: 10, carbs: 85,
+        servingSizeGrams: 730,
         cuisine: "Indian",
         ingredients: [
             ["Sweet Potatoes", 1, "medium"],
@@ -265,6 +277,7 @@ module.exports = [
             "4. Serve on a toasted bun.",
         ].join("\n"),
         calories: 590, protein: 38, fat: 35, carbs: 30,
+        servingSizeGrams: 220,
         cuisine: "American",
         ingredients: [
             ["Hamburger", 150, "g"],
@@ -286,6 +299,7 @@ module.exports = [
             "4. Baste with butter and garlic; rest 5 minutes before slicing.",
         ].join("\n"),
         calories: 660, protein: 52, fat: 32, carbs: 40,
+        servingSizeGrams: 625,
         cuisine: "American",
         ingredients: [
             ["Beef", 200, "g"],
@@ -309,6 +323,7 @@ module.exports = [
             "3. Broil or toast until cheese is bubbly.",
         ].join("\n"),
         calories: 420, protein: 35, fat: 18, carbs: 30,
+        servingSizeGrams: 245,
         cuisine: "American",
         ingredients: [
             ["Tuna", 1, "can"],
@@ -330,6 +345,7 @@ module.exports = [
             "3. Top with blueberries before serving.",
         ].join("\n"),
         calories: 430, protein: 20, fat: 8, carbs: 70,
+        servingSizeGrams: 420,
         cuisine: "American",
         ingredients: [
             ["Oats", 0.5, "cup"],
@@ -350,6 +366,7 @@ module.exports = [
             "3. Serve topped with yogurt.",
         ].join("\n"),
         calories: 270, protein: 8, fat: 3, carbs: 52,
+        servingSizeGrams: 635,
         cuisine: "American",
         ingredients: [
             ["Watermelon", 1, "cup"],
@@ -376,6 +393,7 @@ module.exports = [
             "4. Pile onto toasted buns.",
         ].join("\n"),
         calories: 540, protein: 34, fat: 20, carbs: 55,
+        servingSizeGrams: 255,
         cuisine: "BBQ",
         ingredients: [
             ["Pork", 150, "g"],
@@ -399,6 +417,7 @@ module.exports = [
             "4. Serve together.",
         ].join("\n"),
         calories: 510, protein: 42, fat: 10, carbs: 62,
+        servingSizeGrams: 435,
         cuisine: "BBQ",
         ingredients: [
             ["Chicken", 170, "g"],
@@ -422,6 +441,7 @@ module.exports = [
             "4. Serve over wilted spinach.",
         ].join("\n"),
         calories: 430, protein: 40, fat: 14, carbs: 35,
+        servingSizeGrams: 530,
         cuisine: "Mediterranean",
         ingredients: [
             ["Fish", 180, "g"],
@@ -446,6 +466,7 @@ module.exports = [
             "3. Toss with spinach, olive oil, lemon juice, oregano, salt, and pepper.",
         ].join("\n"),
         calories: 300, protein: 14, fat: 9, carbs: 40,
+        servingSizeGrams: 305,
         cuisine: "Mediterranean",
         ingredients: [
             ["Beans", 0.75, "cup"],
@@ -473,6 +494,7 @@ module.exports = [
             "4. Toss everything with the sauce, top with chopped nuts, and serve over rice.",
         ].join("\n"),
         calories: 610, protein: 30, fat: 26, carbs: 65,
+        servingSizeGrams: 605,
         cuisine: "Thai",
         ingredients: [
             ["Tofu", 150, "g"],
@@ -500,6 +522,7 @@ module.exports = [
             "4. Serve with sliced mango and drizzle with remaining coconut milk.",
         ].join("\n"),
         calories: 530, protein: 6, fat: 14, carbs: 95,
+        servingSizeGrams: 395,
         cuisine: "Thai",
         ingredients: [
             ["Rice", 0.5, "cup dry"],
@@ -523,6 +546,7 @@ module.exports = [
             "4. Serve fish and broccoli over rice with extra glaze.",
         ].join("\n"),
         calories: 530, protein: 38, fat: 14, carbs: 62,
+        servingSizeGrams: 480,
         cuisine: "Japanese",
         ingredients: [
             ["Fish", 170, "g"],
@@ -545,6 +569,7 @@ module.exports = [
             "4. Slide over a bowl of rice.",
         ].join("\n"),
         calories: 580, protein: 40, fat: 15, carbs: 70,
+        servingSizeGrams: 590,
         cuisine: "Japanese",
         ingredients: [
             ["Chicken", 120, "g"],
@@ -570,6 +595,7 @@ module.exports = [
             "4. Stir in spinach until wilted.",
         ].join("\n"),
         calories: 560, protein: 42, fat: 28, carbs: 35,
+        servingSizeGrams: 770,
         cuisine: "African",
         ingredients: [
             ["Chicken", 150, "g"],
@@ -599,6 +625,7 @@ module.exports = [
             "4. Fold and slide onto a plate.",
         ].join("\n"),
         calories: 390, protein: 26, fat: 30, carbs: 3,
+        servingSizeGrams: 210,
         cuisine: "French",
         ingredients: [
             ["Eggs", 3, "whole"],
@@ -620,6 +647,7 @@ module.exports = [
             "4. Return pork to the pan to warm through and serve with potatoes.",
         ].join("\n"),
         calories: 520, protein: 42, fat: 22, carbs: 38,
+        servingSizeGrams: 555,
         cuisine: "French",
         ingredients: [
             ["Pork", 180, "g"],

@@ -2,9 +2,9 @@ const { lookupNutrition } = require("./tools");
 
 //Nutrition is calculated by code, not by the model: grams x USDA values per 100 g, divided by servings.
 //ingredients: [{ name: "Rice", quantity: 150, unit: "g", lookup: "white rice" }, ...]
-async function computeNutrition(ingredients, servings) {
+async function computeNutrition(ingredients, servings, signal) {
     //look up every ingredient at the same time (the nutrition service caches repeats)
-    const lookups = await Promise.all(ingredients.map((ing) => lookupNutrition(ing.lookup)));
+    const lookups = await Promise.all(ingredients.map((ing) => lookupNutrition(ing.lookup, signal)));
 
     const total = { calories: 0, protein: 0, fat: 0, carbs: 0 };
     const sources = [];   //which USDA food each number came from, for transparency

@@ -3,7 +3,7 @@ const express = require("express");
 const { askGroq } = require("./ai");
 const { z } = require("zod");
 const { runAgent } = require("./agent");
-const { getAllowedValues } = require("./tools");
+const { getAllowedValues, saveRecipe } = require("./tools");
 const { buildTargets } = require("./targets");
 
 //GUARDRAIL: input limits, so nobody can send a huge prompt
@@ -14,8 +14,19 @@ const AssistantRequest = z.object({
 });
 
 //turns the user's selections into the sentence the agent works from
-function buildGoal({ ingredients, macros, foodPref }, macroRanges) {
-    const lines = [`Create a recipe using these ingredients: ${ingredients.join(", ")}.`];
+//usable: the user's ingredients that fit their diets; blocked: { Chicken: ["Vegan"] }
+function buildGoal({ macros, foodPref }, macroRanges, { usable, blocked, staples, dietExclusions }) {
+    const lines = [
+        `Create a recipe using these ingredients: ${usable.join(", ")}.`,
+        `Pantry staples you may also use: ${staples.join(", ")}.`,
+        "Use no other ingredients.",
+    ];
+    if (Object.keys(blocked).length > 0) {
+        lines.push(`Do not use ${Object.keys(blocked).join(", ")}: they break the user's diet.`);
+    }
+    for (const diet of foodPref.Diet ?? []) {
+        lines.push(`${diet} means none of: ${dietExclusions[diet].join(", ")}.`);
+    }
     for (const [name, choice] of Object.entries(macros)) {
         if (choice) lines.push(`${name} target per serving: ${choice} (${macroRanges[name][choice]})`);
     }
@@ -82,13 +93,54 @@ app.post("/assistant/recipe", async function (req, res) {
             return res.status(400).json({ error: `Unknown selections: ${invalid.join(", ")}` });
         }
 
+        //DIETARY VALIDATION, before any AI call: which selected ingredients fit the user's diets?
+        //if too few do, no recipe can pass the rules, so say why instead of spending a 30 s AI run
+        const diets = selections.foodPref.Diet ?? [];
+        const usable = [];
+        const blocked = {};
+        for (const name of selections.ingredients) {
+            const breaks = diets.filter((diet) => allowed.dietExclusions[diet].includes(name));
+            if (breaks.length > 0) blocked[name] = breaks;
+            else usable.push(name);
+        }
+        const needed = Math.min(allowed.minSelectedUsed, new Set(selections.ingredients).size);
+        if (usable.length < needed) {
+            const reasons = Object.entries(blocked).map(([name, breaks]) => `${name} is not ${breaks.join(" or ")}`);
+            return res.status(422).json({
+                error: `Not enough of your ingredients fit your diet (${reasons.join("; ")}). ` +
+                    `Choose at least ${needed} ingredients that do, or change your diet preferences.`,
+            });
+        }
+
         const targets = buildTargets(selections.macros, allowed.macros);
-        const result = await runAgent(buildGoal(selections, allowed.macros), targets);
-        res.json({ ...result, aiGenerated: true });
+        const goal = buildGoal(selections, allowed.macros, { usable, blocked, ...allowed });
+        const result = await runAgent(goal, targets, {
+            selections,
+            ingredientNames: [...usable, ...allowed.staples],
+        });
+
+        //DATABASE: save it so recipe search can find it next time. Only with complete nutrition:
+        //missing USDA data means the macros are too low, and search filters on them.
+        //not saving never stops the user from seeing the recipe
+        let saved = { saved: false };
+        if (result.nutritionComplete) {
+            saved = await saveRecipe(result.recipe, selections);
+        }
+        res.json({
+            ...result,
+            //the saved copy has its database id (and a new name if another recipe had that name)
+            recipe: saved.recipe ? { ...result.recipe, ...saved.recipe } : result.recipe,
+            saved: saved.saved,
+            ...(saved.duplicate && { alreadyInDatabase: true }),
+            aiGenerated: true,
+        });
     } catch (err) {
         console.error(err);
         if (err.status === 429) {
             return res.status(429).json({ error: "The assistant is busy right now. Please try again in a minute." });
+        }
+        if (err.status === 504) {
+            return res.status(504).json({ error: "The assistant took too long. Please try again." });
         }
         if (err.status === 502) {
             return res.status(502).json({ error: "The assistant could not produce a valid recipe. Please try again." });
