@@ -5,7 +5,7 @@ const { findRecipes } = require("./db/search");
 
 const { getOptions } = require("./db/options");
 const { getRules, checkRecipe } = require("./db/rules");
-const { saveAiRecipe } = require("./db/save");
+const { saveAiRecipe, getRecipe } = require("./db/save");
 
 const db = openDatabase();
 
@@ -210,6 +210,25 @@ app.post("/recipe", function (req, res) {
         res.status(500).json({ error: "Failed to save the recipe." });
     }
 });
+
+app.get("/recipes/:id", function (req, res) {
+
+    const id = Number(req.params.id);
+
+    if (!(Number.isInteger(id) && id > 0)) {
+        return res.status(400).json({ error: "Recipe id must be a positive whole number."});
+    }
+
+    const recipe = getRecipe(db, id);
+
+    if (recipe == null) {
+        return res.status(404).json({ error: `Recipe '${id}' was not found.`});
+    }
+
+    res.json(recipe);
+
+});
+
 
 // Default route.  Should only get to here if a route
 // was passed in that we don't have a handler for.  Keep
