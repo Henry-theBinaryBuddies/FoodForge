@@ -1,3 +1,7 @@
+const toolLabels = {
+    searchRecipes: "Searched stored recipes",
+    getIngredientNutrition: "Looked up ingredient nutrition",
+}
 
 function RecipeCard ({recipe}) {
 
@@ -77,6 +81,24 @@ function RecipeCard ({recipe}) {
             <div className="recipe-instructions">
                 {recipe.instructions}
             </div>
+            {recipe.toolsUsed?.length > 0 && (
+                <details className="recipe-tool-trace">
+                    <summary>How this recipe was produced</summary>
+                    <ol>
+                        {recipe.toolsUsed.map((call, index) => (
+                            <li key={`${call.tool}-${index}`}>
+                                {toolLabels[call.tool] || call.tool}
+
+                                {Array.isArray(call.args?.ingredients) && (
+                                    <p className="recipe-tool-arguments">
+                                        {call.args.ingredients.join(", ")}
+                                    </p>
+                                )}
+                            </li>
+                        ))}
+                    </ol>
+                </details>
+            )}
         </article>
     );
 }

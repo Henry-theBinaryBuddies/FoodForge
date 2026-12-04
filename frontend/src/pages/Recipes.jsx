@@ -3,6 +3,7 @@ import {useRef, useState, useEffect, useCallback, useMemo} from 'react';
 import { useLocation } from 'react-router';
 import { Link } from 'react-router';
 import RecipeCard from '../components/RecipeCard.jsx'
+import apiRequest from '../services/api.js'
 
 
 
@@ -51,46 +52,44 @@ function Recipes(){
         try {
             const previousRecipes = recipes.map((recipe) => ({
                 name: recipe.name,
-                ingredients: recipe.ingredients.map((ingredient) => ingredient.name),
+                ingredients: recipe.ingredients.map((ingredient) => ingredient.name)
             }));
-            const response = await fetch("/api/assistant/recipe", {
+
+            const data = await apiRequest("/api/assistant/recipe", {
                 method: "POST",
                 headers: {
-                "Content-Type": "application/json",
-            },
-            body: JSON.stringify(generationInputs),
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(generationInputs)
             });
 
-            const data = await response.json();
-            if (!response.ok) {
-                let errorMessage = data.error || "Could not generate a recipe. Please try again.";
-                if (Array.isArray(data.details)) {
-                    errorMessage += ` ${data.details.join(' ')}`;
-                }
-                setGenerationError(errorMessage);
-                if (response.status === 429 || response.status >= 500) {
-                    setCanRetry(true);
-                }
-                return;
-            }
-            if (!data.recipe) {
+            if (!data?.recipe) {
                 setCanRetry(true);
                 setGenerationError("The assistant returned no recipe. Please try again.");
                 return;
             }
+
             const newRecipe = {
                 ...data.recipe,
                 aiGenerated: data.aiGenerated,
                 targetsMet: data.targetsMet,
                 targetMisses: data.targetMisses,
                 nutritionComplete: data.nutritionComplete,
-                nutritionSources: data.nutritionSources
+                nutritionSources: data.nutritionSources,
+                toolsUsed: data.toolsUsed
             };
+
             setRecipes((previous) => [...previous, newRecipe]);
             setRecipeIndex(recipes.length);
         } catch (error) {
-            setCanRetry(true);
-            setGenerationError(error.message || "Could not generate a recipe. Please try again.");
+            setCanRetry(
+                error.status == null ||
+                error.status === 429 ||
+                error.status >= 500
+            );
+            setGenerationError(
+                error.message || "Could not generate a recipe. Please try again."
+            );
         } finally {
             generationInFlight.current = false;
             setIsGenerating(false);
