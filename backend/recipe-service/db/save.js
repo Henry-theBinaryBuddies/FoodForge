@@ -62,6 +62,12 @@ function insertRecipeRows(db, recipe, name, source) {
         source
     ).lastInsertRowid;
 
+    insertLinks(db, recipeID, recipe);
+    return recipeID;
+}
+
+//writes a recipe's ingredient, diet and flavor links (used by insertRecipeRows and updateRecipe)
+function insertLinks(db, recipeID, recipe) {
     const linkIngredient = db.prepare(
         "INSERT INTO RECIPEINGREDIENT (recipeID, ingredientID, quantity, unit) VALUES (?, ?, ?, ?)");
     for (const ing of recipe.ingredients) {
@@ -71,8 +77,42 @@ function insertRecipeRows(db, recipe, name, source) {
     for (const diet of recipe.diets) linkDiet.run(recipeID, idOf(db, "DIET", "dietID", diet));
     const linkFlavor = db.prepare("INSERT INTO RECIPEFLAVOR (recipeID, flavorID) VALUES (?, ?)");
     for (const flavor of recipe.flavors) linkFlavor.run(recipeID, idOf(db, "FLAVORPROFILE", "flavorID", flavor));
+}
 
-    return recipeID;
+//replaces a recipe with a new version (PUT /recipes/:id). the id, source and createdAt stay the same
+//recipe- the cleaned-up recipe from checkRecipe, with nutrition filled in
+//old links are deleted and the new ones written so ingredients, diets, and flavors cant go stale
+//if anything fails, the old recipe is left exactly as it was
+//returns { recipe } or { duplicate: true } if another recipe already has the new name
+function updateRecipe(db, recipeID, recipe) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+        //cannot take another recipe's name
+        if (db.prepare("SELECT 1 FROM RECIPE WHERE name = ? AND recipeID != ?").get(recipe.name, recipeID)) {
+            db.exec("ROLLBACK");
+            return { duplicate: true };
+        }
+        db.prepare(`
+            UPDATE RECIPE
+            SET name = ?, description = ?, instructions = ?, calories = ?, protein = ?, fat = ?, carbs = ?,
+                cuisineID = ?, servings = ?, servingSizeGrams = ?
+            WHERE recipeID = ?
+        `).run(
+            recipe.name, recipe.description, recipe.instructions,
+            recipe.calories, recipe.protein, recipe.fat, recipe.carbs,
+            idOf(db, "CUISINE", "cuisineID", recipe.cuisine), recipe.servings, recipe.servingSizeGrams ?? null,
+            recipeID
+        );
+        for (const table of ["RECIPEINGREDIENT", "RECIPEDIET", "RECIPEFLAVOR"]) {
+            db.prepare(`DELETE FROM ${table} WHERE recipeID = ?`).run(recipeID);
+        }
+        insertLinks(db, recipeID, recipe);
+        db.exec("COMMIT");
+        return { recipe: getRecipe(db, recipeID) };
+    } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+    }
 }
 
 //saves a recipe the user created or reviewed (POST /recipes)
@@ -141,4 +181,4 @@ function listRecipes(db) {
 
 
 
-module.exports = { getRecipe, saveAiRecipe, createRecipe, deleteRecipe, listRecipes };
+module.exports = { getRecipe, saveAiRecipe, createRecipe, updateRecipe, deleteRecipe, listRecipes };

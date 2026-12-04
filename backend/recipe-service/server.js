@@ -5,7 +5,7 @@ const { findRecipes } = require("./db/search");
 
 const { getOptions } = require("./db/options");
 const { getRules, checkRecipe } = require("./db/rules");
-const { saveAiRecipe, getRecipe, deleteRecipe, listRecipes, createRecipe } = require("./db/save");
+const { saveAiRecipe, getRecipe, deleteRecipe, listRecipes, createRecipe, updateRecipe } = require("./db/save");
 const { calculateNutrition, NutritionUnavailableError } = require("./nutrition");
 const db = openDatabase();
 
@@ -290,6 +290,52 @@ app.delete("/recipes/:id", function (req, res) {
 
     res.status(204).end();
 });
+
+//replaces a user or AI recipe with a new version
+  app.put("/recipes/:id", async function (req, res) {
+
+      const id = Number(req.params.id);
+
+          if (!(Number.isInteger(id) && id > 0)) {
+              return res.status(400).json({ error: "Recipe id must be a positive whole number."});
+          }
+
+      const recipe = getRecipe(db, id);
+
+      if (recipe == null) {
+          return res.status(404).json({ error: `Recipe '${id}' was not found.`});
+      }
+
+      if (recipe.source === "seed") {
+              return res.status(403).json({ error: `Recipe '${id}' is a starter recipe and cannot be edited.`});
+      }
+
+      const { problems, recipe: newRecipe } = checkRecipe(db, req.body, { requireWeights: true });
+
+      if (problems.length > 0) {
+          return res.status(400).json({ error: "The recipe is not valid.", details: problems});
+      }
+
+      //real nutrition from the nutrition service; 503 and nothing saved if it's down
+      let nutrition;
+      try {
+          nutrition = await calculateNutrition(newRecipe.ingredients, newRecipe.servings);
+      } catch (err) {
+          if (err instanceof NutritionUnavailableError) {
+              return res.status(503).json({ error: "Nutrition data is unavailable right now, so the recipe was not saved. Please try again." });
+          }
+          throw err;
+      }
+
+      const result = updateRecipe(db, id, { ...newRecipe, ...nutrition });
+
+      if (result.duplicate) {
+              return res.status(409).json({ error: `A recipe named '${newRecipe.name}' already exists.` });
+      }
+
+      res.json({ recipe: result.recipe, nutritionComplete: nutrition.nutritionComplete});
+
+  });
 
 
 // Default route.  Should only get to here if a route
