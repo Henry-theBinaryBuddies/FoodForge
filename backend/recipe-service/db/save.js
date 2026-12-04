@@ -95,4 +95,10 @@ function saveAiRecipe(db, recipe) {
     }
 }
 
-module.exports = { getRecipe, saveAiRecipe };
+//deletes one recipe
+function deleteRecipe(db, recipeID) {
+    db.prepare("DELETE FROM RECIPE WHERE recipeID = ?").run(recipeID);
+}
+
+
+module.exports = { getRecipe, saveAiRecipe, deleteRecipe };
