@@ -55,6 +55,8 @@ Files in `backend/recipe-service/db/`:
 Commands (run from the `backend/recipe-service` folder):
 - `npm run seed` - creates the database if needed and adds/updates starter data.
   Never deletes anything, including AI-generated recipes.
+- `npm run db:check` - audits the database (read-only): SQLite integrity and foreign keys, recipes that use
+  only staples, and diet labels that break the diet rules. Exits with an error if anything is wrong.
 - `npm run db:reset` - deletes the database and rebuilds it from scratch.
   **This also deletes any saved AI-generated recipes.** Stop the backend first.
 
@@ -64,6 +66,9 @@ Notes:
 - Macro goal ranges are filter rules rather than records, so they live in `backend/recipe-service/config/macros.js`
   (used for both the options list and recipe search).
 - Recipe macros are per serving: calories in kcal; protein, fat, and carbs in grams.
+- `servings` is how many servings a recipe's ingredient quantities make (seed recipes default to 1).
+  `servingSizeGrams` is about how much one serving weighs; it is worked out when every ingredient is in g or ml
+  (always true for AI recipes) and is `null` otherwise, unless it is written in recipes.js.
 - Recipes list every ingredient they use. Pantry staples (oil, salt, pepper, spices, sugar, etc.)
   are stored as ingredients with `isStaple = 1`. They are never shown as options, and recipe
   search ignores them (users are assumed to have them).
@@ -71,6 +76,20 @@ Notes:
   onion.svg, tomato.svg, garlic.svg, lime.svg, soy-sauce.svg, bbq-sauce.svg, broth.svg, coconut-milk.svg
   (rename the paths in `catalog.js` if the real files use different names, then run `npm run seed`).
 - Each recipe has a `source` of `seed` (from recipes.js) or `ai` (AI-generated and saved).
+- Diet rules: `dietExclusions` in `catalog.js` lists what each diet can't contain (seeded into `DIETEXCLUSION`).
+  `npm run seed` stops if a recipe in recipes.js claims a diet one of its ingredients breaks.
+
+## AI recipe rules
+All rules live in `backend/recipe-service/db/rules.js` (the recipe service owns the data they protect).
+An AI recipe is only shown and saved if:
+- every ingredient is one the user selected or a pantry staple (and it uses at least 2 of the user's ingredients)
+- it breaks none of the user's selected diets; its diet labels are worked out from its ingredients, not taken from the AI
+- its cuisine and flavors are real options and match the user's cuisine/flavor choices, if any
+
+The AI agent checks each draft with `POST /recipe/validate` and sends any problems back to the model to fix.
+Finished recipes are saved with `POST /recipe` (checked again, written in one transaction, no duplicates),
+so the next recipe search can find them. Recipes with incomplete nutrition data are shown but not saved.
+If too few of the user's ingredients fit their diet, the request is refused before any AI call.
 - Node prints an "SQLite is an experimental feature" warning. This is expected and harmless.
 
 ## Current scope

@@ -32,7 +32,7 @@ async function forward(res, serviceName, path, { method = "GET", body, query } =
             },
             body: body !== undefined ? JSON.stringify(body) : undefined,
             //the AI service makes several Groq calls, so it gets longer
-            signal: AbortSignal.timeout(serviceName === "ai" ? 60000 : 10000),
+            signal: AbortSignal.timeout(serviceName === "ai" ? 90000 : 10000),
         });
 
         //read as text first: a 204 has no body, so calling .json() on it would throw
@@ -41,6 +41,11 @@ async function forward(res, serviceName, path, { method = "GET", body, query } =
         if (!text) return res.end();
         res.type(response.headers.get("content-type") || "application/json").send(text);
     } catch (err) {
+        //AbortSignal.timeout fires a "TimeoutError": the service is up but too slow
+        if (err.name === "TimeoutError") {
+            console.error(`Gateway timed out waiting for ${serviceName} service`);
+            return res.status(504).json({ error: `The ${serviceName} service took too long to respond. Please try again.` });
+        }
         console.error(`Gateway could not reach ${serviceName} service:`, err.message);
         res.status(502).json({ error: `The API Gateway could not reach the ${serviceName} service.` });
     }
@@ -74,6 +79,10 @@ app.post("/api/recipe/search", (req, res) =>
 //NUTRITION
 app.get("/api/nutrition", (req, res) =>
     forward(res, "nutrition", "/nutrition", { query: req.query }));
+
+//AI ASSISTANT: generates a new recipe from the user's selections (same body as /api/recipe/search)
+app.post("/api/assistant/recipe", (req, res) =>
+    forward(res, "ai", "/assistant/recipe", { method: "POST", body: req.body }));
 
 //default route: must stay below every route above
 app.use(function (req, res) {

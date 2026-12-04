@@ -2,13 +2,43 @@
 function RecipeCard ({recipe}) {
 
     return (
-        <article className="recipe-results" key={recipe.recipeID}>
+        <article className="recipe-results" key={ recipe.recipeID }>
             <header>
+                {(recipe.aiGenerated || recipe.source === "ai") && <p className="recipe-source">AI-generated recipe</p> }
                 <h2>{recipe.name}</h2>
                 <p>{recipe.description}</p>
+                {recipe.servings > 0 ?
+                    <p>Makes {recipe.servings} serving(s). Ingredient quantities are for the whole recipe.</p>
+                    : <p>Servings: Not specified</p>
+                }
+                {recipe.servingSizeGrams > 0 &&
+                    <p>Approximate serving weight: {recipe.servingSizeGrams} g</p>
+                }
+                {recipe.targetsMet === false &&
+                    <>
+                    <p className="recipe-warning">
+                        The recipe does not meet all your selected macro targets.
+                    </p>
+                    {recipe.targetMisses?.length > 0 && (
+                        <ul>
+                        {recipe.targetMisses.map((missString) => <li key={missString}>{missString}</li>)}
+                        </ul>
+                    )}
+                    </>
+                }
             </header>
+
             <section className="recipe-nutrition">
-                <h3>Nutrition per serving: </h3>
+                <h3>
+                    {recipe.nutritionComplete === false ?
+                        "Partial nutrition estimate per serving."
+                    :
+                        "Nutrition per serving:"
+                    }
+                </h3>
+                {recipe.nutritionComplete === false &&
+                    (<div className="recipe-warning">Nutrition information is incomplete because some ingredients could not be verified.
+                        These totals may underestimate the recipe’s nutrition.</div>)}
                 <div className="nutrition-grid">
                     <strong>Calories:</strong>
                     <span>{recipe.calories} kcal</span>

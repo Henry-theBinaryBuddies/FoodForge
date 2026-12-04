@@ -1,6 +1,40 @@
 require("dotenv").config();
 const express = require("express");
 const { askGroq } = require("./ai");
+const { z } = require("zod");
+const { runAgent } = require("./agent");
+const { getAllowedValues, saveRecipe } = require("./tools");
+const { buildTargets } = require("./targets");
+
+//GUARDRAIL: input limits, so nobody can send a huge prompt
+const AssistantRequest = z.object({
+    ingredients: z.array(z.string().max(50)).min(1).max(15),
+    macros: z.record(z.string(), z.string().max(30).nullable()).default({}),
+    foodPref: z.record(z.string(), z.array(z.string().max(30)).max(15)).default({}),
+});
+
+//turns the user's selections into the sentence the agent works from
+//usable: the user's ingredients that fit their diets; blocked: { Chicken: ["Vegan"] }
+function buildGoal({ macros, foodPref }, macroRanges, { usable, blocked, staples, dietExclusions }) {
+    const lines = [
+        `Create a recipe using these ingredients: ${usable.join(", ")}.`,
+        `Pantry staples you may also use: ${staples.join(", ")}.`,
+        "Use no other ingredients.",
+    ];
+    if (Object.keys(blocked).length > 0) {
+        lines.push(`Do not use ${Object.keys(blocked).join(", ")}: they break the user's diet.`);
+    }
+    for (const diet of foodPref.Diet ?? []) {
+        lines.push(`${diet} means none of: ${dietExclusions[diet].join(", ")}.`);
+    }
+    for (const [name, choice] of Object.entries(macros)) {
+        if (choice) lines.push(`${name} target per serving: ${choice} (${macroRanges[name][choice]})`);
+    }
+    for (const [name, choices] of Object.entries(foodPref)) {
+        if (choices.length > 0) lines.push(`${name} preference: ${choices.join(", ")}`);
+    }
+    return lines.join("\n");
+}
 
 const app = express();
 const PORT = process.env.PORT || 4004;
@@ -31,7 +65,89 @@ app.get("/test-ai", async function (req, res) {
     }
 });
 
-//TODO: POST /assistant/... route that calls runAgent() from agent.js
+//POST /assistant/recipe  body: { ingredients, macros, foodPref } (same as /recipe/search)
+app.post("/assistant/recipe", async function (req, res) {
+    const parsed = AssistantRequest.safeParse(req.body);
+    if (!parsed.success) {
+        const problems = parsed.error.issues.map((i) => i.path.join(".") + ": " + i.message);
+        return res.status(400).json({ error: "Invalid request.", details: problems });
+    }
+    const selections = parsed.data;
+
+    try {
+        //every selection must be a real option from GET /options (keeps arbitrary text out of the prompt)
+        const allowed = await getAllowedValues();
+        const prefLists = { Cuisine: allowed.cuisines, Diet: allowed.diets, "Flavor Profile": allowed.flavors };
+
+        const invalid = [
+            ...selections.ingredients
+                .filter((name) => !allowed.ingredients.includes(name)),
+            ...Object.entries(selections.macros)
+                .filter(([name, choice]) => choice && !allowed.macros[name]?.[choice])
+                .map(([name, choice]) => `${name}: ${choice}`),
+            ...Object.entries(selections.foodPref)
+                .flatMap(([category, choices]) =>
+                    choices.filter((c) => !prefLists[category]?.includes(c)).map((c) => `${category}: ${c}`)),
+        ];
+        if (invalid.length > 0) {
+            return res.status(400).json({ error: `Unknown selections: ${invalid.join(", ")}` });
+        }
+
+        //DIETARY VALIDATION, before any AI call: which selected ingredients fit the user's diets?
+        //if too few do, no recipe can pass the rules, so say why instead of spending a 30 s AI run
+        const diets = selections.foodPref.Diet ?? [];
+        const usable = [];
+        const blocked = {};
+        for (const name of selections.ingredients) {
+            const breaks = diets.filter((diet) => allowed.dietExclusions[diet].includes(name));
+            if (breaks.length > 0) blocked[name] = breaks;
+            else usable.push(name);
+        }
+        const needed = Math.min(allowed.minSelectedUsed, new Set(selections.ingredients).size);
+        if (usable.length < needed) {
+            const reasons = Object.entries(blocked).map(([name, breaks]) => `${name} is not ${breaks.join(" or ")}`);
+            return res.status(422).json({
+                error: `Not enough of your ingredients fit your diet (${reasons.join("; ")}). ` +
+                    `Choose at least ${needed} ingredients that do, or change your diet preferences.`,
+            });
+        }
+
+        const targets = buildTargets(selections.macros, allowed.macros);
+        const goal = buildGoal(selections, allowed.macros, { usable, blocked, ...allowed });
+        const result = await runAgent(goal, targets, {
+            selections,
+            ingredientNames: [...usable, ...allowed.staples],
+        });
+
+        //DATABASE: save it so recipe search can find it next time. Only with complete nutrition:
+        //missing USDA data means the macros are too low, and search filters on them.
+        //not saving never stops the user from seeing the recipe
+        let saved = { saved: false };
+        if (result.nutritionComplete) {
+            saved = await saveRecipe(result.recipe, selections);
+        }
+        res.json({
+            ...result,
+            //the saved copy has its database id (and a new name if another recipe had that name)
+            recipe: saved.recipe ? { ...result.recipe, ...saved.recipe } : result.recipe,
+            saved: saved.saved,
+            ...(saved.duplicate && { alreadyInDatabase: true }),
+            aiGenerated: true,
+        });
+    } catch (err) {
+        console.error(err);
+        if (err.status === 429) {
+            return res.status(429).json({ error: "The assistant is busy right now. Please try again in a minute." });
+        }
+        if (err.status === 504) {
+            return res.status(504).json({ error: "The assistant took too long. Please try again." });
+        }
+        if (err.status === 502) {
+            return res.status(502).json({ error: "The assistant could not produce a valid recipe. Please try again." });
+        }
+        res.status(503).json({ error: "The assistant is temporarily unavailable. Please try again later." });
+    }
+});
 
 app.use(function (req, res) {
     res.status(404).json({ error: "Endpoint not found." });

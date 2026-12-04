@@ -4,6 +4,8 @@ const { openDatabase } = require("./db/database");
 const { findRecipes } = require("./db/search");
 
 const { getOptions } = require("./db/options");
+const { getRules, checkRecipe } = require("./db/rules");
+const { saveAiRecipe } = require("./db/save");
 
 const db = openDatabase();
 
@@ -149,6 +151,64 @@ app.post("/recipe/search", function (req, res) {
     }
 
 
+});
+
+//==================AI RECIPE RULES (db/rules.js)======================
+//the AI agent service calls these; the database rules live here, next to the data
+
+//pantry staples and diet rules, so the agent can tell the model what it may use
+app.get("/rules", function (req, res) {
+    res.json(getRules(db));
+});
+
+//body: { recipe, selections: { ingredients, foodPref } }  (selections = what the user picked)
+//turns selections into checkRecipe options; null if the body is malformed
+function readRecipeRequest(body) {
+    if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+    const { recipe, selections } = body;
+    if (!selections || typeof selections !== "object" || !Array.isArray(selections.ingredients)) return null;
+    const pref = (name) => (Array.isArray(selections.foodPref?.[name]) ? selections.foodPref[name] : []);
+    return {
+        recipe,
+        options: {
+            selectedIngredients: selections.ingredients.filter((name) => typeof name === "string"),
+            requiredDiets: pref("Diet"),
+            cuisines: pref("Cuisine"),
+            flavors: pref("Flavor Profile"),
+        },
+    };
+}
+
+//checks a draft recipe without saving it
+//200 { valid: true, recipe } with names spelled as in the database and diet labels worked out
+//200 { valid: false, problems } (a bad draft is an expected answer, not a request error)
+app.post("/recipe/validate", function (req, res) {
+    const request = readRecipeRequest(req.body);
+    if (!request) {
+        return res.status(400).json({ error: "Body must be { recipe, selections: { ingredients, foodPref } }." });
+    }
+    const { problems, recipe } = checkRecipe(db, request.recipe, request.options);
+    res.json(problems.length === 0 ? { valid: true, recipe } : { valid: false, problems });
+});
+
+//saves an AI-generated recipe (checked again here: never trust the caller)
+//201 saved, 200 already in the database (nothing written), 422 breaks a rule
+app.post("/recipe", function (req, res) {
+    const request = readRecipeRequest(req.body);
+    if (!request) {
+        return res.status(400).json({ error: "Body must be { recipe, selections: { ingredients, foodPref } }." });
+    }
+    const { problems, recipe } = checkRecipe(db, request.recipe, { ...request.options, requireNutrition: true });
+    if (problems.length > 0) {
+        return res.status(422).json({ error: "The recipe breaks the FoodForge recipe rules.", problems });
+    }
+    try {
+        const result = saveAiRecipe(db, recipe);
+        res.status(result.saved ? 201 : 200).json(result);
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: "Failed to save the recipe." });
+    }
 });
 
 // Default route.  Should only get to here if a route

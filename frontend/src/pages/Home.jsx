@@ -98,7 +98,14 @@ function Home() {
             }
             console.log(data);
 
-            navigate("/recipes", { state: data.recipes});
+            const recipeObject = {
+                recipes: data.recipes,
+                ingredients: selectedIngredients,
+                macros: selectedMacros,
+                foodPref: selectedFoodPref
+            }
+
+            navigate("/recipes", { state: recipeObject});
 
 
         //Error message for backend server outage.
