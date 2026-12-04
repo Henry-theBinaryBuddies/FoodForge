@@ -100,5 +100,13 @@ function deleteRecipe(db, recipeID) {
     db.prepare("DELETE FROM RECIPE WHERE recipeID = ?").run(recipeID);
 }
 
+//lists every recipe
+function listRecipes(db) {
+    const rows = db.prepare("SELECT recipeID FROM RECIPE ORDER BY createdAt DESC, recipeID DESC").all();
 
-module.exports = { getRecipe, saveAiRecipe, deleteRecipe };
+    return rows.map((row) => getRecipe(db, row.recipeID));
+}
+
+
+
+module.exports = { getRecipe, saveAiRecipe, deleteRecipe, listRecipes };

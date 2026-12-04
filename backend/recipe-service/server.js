@@ -5,7 +5,7 @@ const { findRecipes } = require("./db/search");
 
 const { getOptions } = require("./db/options");
 const { getRules, checkRecipe } = require("./db/rules");
-const { saveAiRecipe, getRecipe, deleteRecipe } = require("./db/save");
+const { saveAiRecipe, getRecipe, deleteRecipe, listRecipes } = require("./db/save");
 
 const db = openDatabase();
 
@@ -211,6 +211,10 @@ app.post("/recipe", function (req, res) {
     }
 });
 
+app.get("/recipes", function (req, res) {
+    res.json({ recipes: listRecipes(db) });
+});
+
 app.get("/recipes/:id", function (req, res) {
 
     const id = Number(req.params.id);
@@ -226,7 +230,6 @@ app.get("/recipes/:id", function (req, res) {
     }
 
     res.json({ recipe });
-
 });
 
 //deletes a user or AI recipe
