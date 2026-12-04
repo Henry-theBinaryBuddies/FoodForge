@@ -27,11 +27,14 @@ function createTimer() {
     return { timed, summary, line };
 }
 
-//a time budget: `signal` fires when time is up, `remaining()` says how much is left
-function createDeadline(ms) {
+//a time budget: `signal` fires when time is up (or when cancelSignal fires, e.g. the user left),
+//`remaining()` says how much time is left
+function createDeadline(ms, cancelSignal) {
     const endsAt = performance.now() + ms;
+    const limits = [AbortSignal.timeout(ms)];
+    if (cancelSignal) limits.push(cancelSignal);
     return {
-        signal: AbortSignal.timeout(ms),
+        signal: AbortSignal.any(limits),
         remaining: () => endsAt - performance.now(),
     };
 }

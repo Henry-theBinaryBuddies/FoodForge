@@ -35,6 +35,8 @@ function Recipes(){
     const [canRetry, setCanRetry] = useState(false);
     const generationInFlight = useRef(false);
     const autoGenerationStarted = useRef(false);
+    //the request in progress; aborting it makes the backend stop the AI run too
+    const generationController = useRef(null);
 
     const generateRecipe = useCallback(async () => {
         if (!canGenerate) {
@@ -45,6 +47,8 @@ function Recipes(){
             return;
         }
         generationInFlight.current = true;
+        const controller = new AbortController();
+        generationController.current = controller;
         setIsGenerating(true);
         setGenerationError("");
         setCanRetry(false);
@@ -60,7 +64,8 @@ function Recipes(){
                 headers: {
                     "Content-Type": "application/json"
                 },
-                body: JSON.stringify(generationInputs)
+                body: JSON.stringify(generationInputs),
+                signal: controller.signal
             });
 
             if (!data?.recipe) {
@@ -82,6 +87,10 @@ function Recipes(){
             setRecipes((previous) => [...previous, newRecipe]);
             setRecipeIndex(recipes.length);
         } catch (error) {
+            //cancelled on purpose (the user left the page): not an error to show
+            if (error.name === "AbortError") {
+                return;
+            }
             setCanRetry(
                 error.status == null ||
                 error.status === 429 ||
@@ -91,10 +100,26 @@ function Recipes(){
                 error.message || "Could not generate a recipe. Please try again."
             );
         } finally {
-            generationInFlight.current = false;
-            setIsGenerating(false);
+            //only the latest request may clear the flags (an aborted one may finish after a newer one started)
+            if (generationController.current === controller) {
+                generationController.current = null;
+                generationInFlight.current = false;
+                setIsGenerating(false);
+            }
         }
     }, [canGenerate, generationInputs, recipes]);
+
+    //CANCELLATION: leaving the page aborts the request, so the backend stops the AI run
+    //(saves Groq tokens). Resetting the flags lets a remount start again: in development,
+    //StrictMode mounts, unmounts and remounts once, which would otherwise cancel the first run for good
+    useEffect(() => {
+        return () => {
+            generationController.current?.abort();
+            generationController.current = null;
+            generationInFlight.current = false;
+            autoGenerationStarted.current = false;
+        };
+    }, []);
 
     useEffect(() => {
             if (!hasSearchResults || !canGenerate || recipes.length >0 || autoGenerationStarted.current) {

@@ -5,6 +5,7 @@ const { z } = require("zod");
 const { runAgent } = require("./agent");
 const { getAllowedValues, saveRecipe } = require("./tools");
 const { buildTargets } = require("./targets");
+const { isMockMode } = require("./mockGroq");
 
 //GUARDRAIL: input limits, so nobody can send a huge prompt
 const AssistantRequest = z.object({
@@ -43,7 +44,7 @@ const SERVICE_API_KEY = process.env.SERVICE_API_KEY;
 app.use(express.json());
 
 app.get("/health", function (req, res) {
-    res.json({ status: "ok", service: "ai-agent-service", mode: process.env.AI_MODE || "mock" });
+    res.json({ status: "ok", service: "ai-agent-service", mode: isMockMode() ? "mock" : "live" });
 });
 
 //INTERNAL API KEY: everything below requires x-api-key
@@ -56,6 +57,9 @@ app.use(function (req, res, next) {
 
 //first AI call: proves Groq works from this service
 app.get("/test-ai", async function (req, res) {
+    if (isMockMode()) {
+        return res.json({ reply: "Mock mode: try a spinach omelette. Whisk the eggs, wilt the spinach in a pan, then cook them together.", mock: true });
+    }
     try {
         const reply = await askGroq("Suggest one simple dinner using eggs and spinach. Keep it to two sentences.");
         res.json({ reply });
@@ -73,6 +77,13 @@ app.post("/assistant/recipe", async function (req, res) {
         return res.status(400).json({ error: "Invalid request.", details: problems });
     }
     const selections = parsed.data;
+
+    //CANCELLATION: if the caller hangs up (user left the page, gateway gave up), stop the agent run
+    //"close" also fires after a normal response, so only cancel if we hadn't finished answering
+    const cancel = new AbortController();
+    res.on("close", () => {
+        if (!res.writableFinished) cancel.abort();
+    });
 
     try {
         //every selection must be a real option from GET /options (keeps arbitrary text out of the prompt)
@@ -117,13 +128,14 @@ app.post("/assistant/recipe", async function (req, res) {
         const result = await runAgent(goal, targets, {
             selections,
             ingredientNames: [...usable, ...allowed.staples],
-        });
+        }, cancel.signal);
 
         //DATABASE: save it so recipe search can find it next time. Only with complete nutrition:
         //missing USDA data means the macros are too low, and search filters on them.
         //not saving never stops the user from seeing the recipe
+        //mock recipes are samples, not AI work, so they never go in the database
         let saved = { saved: false };
-        if (result.nutritionComplete) {
+        if (result.nutritionComplete && !isMockMode()) {
             saved = await saveRecipe(result.recipe, selections);
         }
         res.json({
@@ -133,8 +145,14 @@ app.post("/assistant/recipe", async function (req, res) {
             saved: saved.saved,
             ...(saved.duplicate && { alreadyInDatabase: true }),
             aiGenerated: true,
+            ...(isMockMode() && { mock: true }),
         });
     } catch (err) {
+        //nobody is listening any more, so there is no one to send an error to
+        if (cancel.signal.aborted) {
+            console.log("[agent] cancelled: the caller hung up");
+            return;
+        }
         console.error(err);
         if (err.status === 429) {
             return res.status(429).json({ error: "The assistant is busy right now. Please try again in a minute." });
@@ -153,6 +171,12 @@ app.use(function (req, res) {
     res.status(404).json({ error: "Endpoint not found." });
 });
 
-app.listen(PORT, function () {
-    console.log("ai-agent-service running at http://localhost:" + PORT);
-});
+//only listen when run directly (npm start); the tests import `app` and listen on their own port
+if (require.main === module) {
+    app.listen(PORT, function () {
+        console.log("ai-agent-service running at http://localhost:" + PORT +
+            (isMockMode() ? " (mock mode: no Groq calls; set AI_MODE=live to use Groq)" : " (live mode: Groq)"));
+    });
+}
+
+module.exports = { app };
