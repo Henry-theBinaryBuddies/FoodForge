@@ -5,6 +5,7 @@ const { buildRecipeSchema } = require("./recipeSchema");
 const { checkTargets } = require("./targets");
 const { createTimer, createDeadline } = require("./timing");
 const { setTimeout: sleep } = require("node:timers/promises");   //a wait that a signal can cut short
+const { isMockMode, createMockGroq } = require("./mockGroq");
 
 const MAX_STEPS = 5;   //guardrail: never more than 5 rounds with Groq
 const AGENT_BUDGET_MS = Number(process.env.AGENT_BUDGET_MS) || 75000;   //whole run, under the gateway's 90 s
@@ -44,17 +45,17 @@ Return only the JSON object.`;
 
 let groq;   //created on first use, so the server starts even without a key
 
-//one Groq call; if rate-limited with a short wait that fits our deadline, wait and retry once
-async function callGroq(label, body, timed, deadline) {
+//one Groq call (or mock call); if rate-limited with a short wait that fits our deadline, wait and retry once
+async function callGroq(client, label, body, timed, deadline) {
     try {
-        return await timed(label, () => groq.chat.completions.create(body, { signal: deadline.signal }));
+        return await timed(label, () => client.chat.completions.create(body, { signal: deadline.signal }));
     } catch (err) {
         const waitMs = Number(err.headers?.get("retry-after")) * 1000;
         const canWait = err.status === 429 && waitMs > 0 && waitMs <= MAX_RATE_LIMIT_WAIT_MS
             && waitMs < deadline.remaining() - 15000;   //leave time for the retried call
         if (!canWait) throw err;
         await timed("rate-limit wait", () => sleep(waitMs, undefined, { signal: deadline.signal }));
-        return await timed(`${label} retry`, () => groq.chat.completions.create(body, { signal: deadline.signal }));
+        return await timed(`${label} retry`, () => client.chat.completions.create(body, { signal: deadline.signal }));
     }
 }
 
@@ -86,22 +87,31 @@ async function runAgent(goal, targets = [], rules, cancelSignal) {
 }
 
 async function runSteps(goal, targets, rules, timed, deadline) {
-    //maxRetries 0: a call never runs past its timeout; callGroq handles short 429 waits itself
-    groq ??= new Groq({ apiKey: process.env.GROQ_API_KEY, timeout: GROQ_CALL_TIMEOUT_MS, maxRetries: 0 });
-
     const messages = [
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: goal },
     ];
     const toolsUsed = [];
     const allowed = await getAllowedValues();          //the app's ingredients, cuisines, diets, flavors
+
+    //AI_MODE=live: real Groq. maxRetries 0: a call never runs past its timeout; callGroq handles short 429 waits itself
+    //otherwise mock mode: scripted replies, no key needed (mockGroq.js)
+    let client;
+    let source = "groq";   //label in the timing log
+    if (isMockMode()) {
+        client = createMockGroq(rules, allowed);
+        source = "mock";
+    } else {
+        groq ??= new Groq({ apiKey: process.env.GROQ_API_KEY, timeout: GROQ_CALL_TIMEOUT_MS, maxRetries: 0 });
+        client = groq;
+    }
     const tools = await getToolSchemas();               //tool definitions, with the exact ingredient names
     const RecipeSchema = buildRecipeSchema(allowed);    //the check the final recipe must pass
 
     for (let step = 1; step <= MAX_STEPS; step++) {
         if (deadline.remaining() < WRITE_RESERVE_MS) break;   //running low: write with what we have
 
-        const completion = await callGroq(`groq research ${step}`, {
+        const completion = await callGroq(client, `${source} research ${step}`, {
             model: process.env.GROQ_MODEL,
             messages,
             tools,
@@ -139,7 +149,7 @@ async function runSteps(goal, targets, rules, timed, deadline) {
 
         let final;
         try {
-            final = await callGroq(`groq write ${attempt}`, {
+            final = await callGroq(client, `${source} write ${attempt}`, {
                 model: process.env.GROQ_MODEL,
                 messages,
                 response_format: { type: "json_object" },   //Groq guarantees the reply is valid JSON
