@@ -31,6 +31,7 @@ function Recipes(){
     const [recipeIndex, setRecipeIndex] = useState(0);
     const [isGenerating, setIsGenerating] = useState(false);
     const [generationError, setGenerationError] = useState("");
+    const [canRetry, setCanRetry] = useState(false);
     const generationInFlight = useRef(false);
     const autoGenerationStarted = useRef(false);
 
@@ -40,14 +41,18 @@ function Recipes(){
             return;
         }
         if (generationInFlight.current) {
-            setGenerationError("Generation is in progress");
             return;
         }
         generationInFlight.current = true;
         setIsGenerating(true);
         setGenerationError("");
+        setCanRetry(false);
 
         try {
+            const previousRecipes = recipes.map((recipe) => ({
+                name: recipe.name,
+                ingredients: recipe.ingredients.map((ingredient) => ingredient.name),
+            }));
             const response = await fetch("/api/assistant/recipe", {
                 method: "POST",
                 headers: {
@@ -58,10 +63,18 @@ function Recipes(){
 
             const data = await response.json();
             if (!response.ok) {
-                setGenerationError(data.error || "Could not generate a recipe. Please try again.");
+                let errorMessage = data.error || "Could not generate a recipe. Please try again.";
+                if (Array.isArray(data.details)) {
+                    errorMessage += ` ${data.details.join(' ')}`;
+                }
+                setGenerationError(errorMessage);
+                if (response.status === 429 || response.status >= 500) {
+                    setCanRetry(true);
+                }
                 return;
             }
             if (!data.recipe) {
+                setCanRetry(true);
                 setGenerationError("The assistant returned no recipe. Please try again.");
                 return;
             }
@@ -74,12 +87,13 @@ function Recipes(){
             setRecipes((previous) => [...previous, newRecipe]);
             setRecipeIndex(recipes.length);
         } catch (error) {
+            setCanRetry(true);
             setGenerationError(error.message || "Could not generate a recipe. Please try again.");
         } finally {
             generationInFlight.current = false;
             setIsGenerating(false);
         }
-    }, [canGenerate, generationInputs, recipes.length]);
+    }, [canGenerate, generationInputs, recipes]);
 
     useEffect(() => {
             if (!hasSearchResults || !canGenerate || recipes.length >0 || autoGenerationStarted.current) {
@@ -99,7 +113,7 @@ function Recipes(){
             {generationError !== "" && (
                 <>
                     <p role="alert">{ generationError }</p>
-                    {canGenerate &&
+                    {canGenerate && canRetry &&
                         (<button
                             type="button"
                             className="recipe-back-link"
@@ -108,6 +122,12 @@ function Recipes(){
                         >
                             Retry Generation?
                         </button>)}
+
+                    {!canRetry && (
+                        <Link to="/" className="recipe-back-link">
+                            Back to Ingredients
+                        </Link>
+                    )}
                 </>
             )}
 
@@ -143,16 +163,19 @@ function Recipes(){
                             className="recipe-arrow"
                             onClick={() => setRecipeIndex((previous) => previous + 1)}
                         >→</button>
-                    )
-                        :
-
-                        <button
-                            aria-label="Generate AI Recipe"
-                            className="recipe-back-link"
-                            type="button"
-                            disabled={isGenerating || !canGenerate}
-                            onClick={() => generateRecipe()}
-                        >Generate AI Recipe</button>
+                        ) : (
+                            generationError === "" && (
+                                <button
+                                    aria-label="Generate AI Recipe"
+                                    className="recipe-back-link"
+                                    type="button"
+                                    disabled={isGenerating || !canGenerate}
+                                    onClick={() => generateRecipe()}
+                                >
+                                    Generate AI Recipe
+                                </button>
+                            )
+                        )
                     }
                 </div>
             )}
