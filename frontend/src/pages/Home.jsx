@@ -1,8 +1,7 @@
 import SelectionSection from "../components/SelectionSection.jsx";
+import apiRequest from "../services/api.js"
 import { useNavigate } from "react-router";
-
-import { useState } from 'react';
-import { useEffect } from 'react';
+import { useState, useEffect } from 'react';
 
 import './Home.css';
 
@@ -30,21 +29,19 @@ function Home() {
 
     const [isSending, setIsSending] = useState(false);
     const [message, setMessage] = useState("");
+    const [isLoadingOptions, setIsLoadingOptions] = useState(true);
     const navigate = useNavigate();
 
     useEffect( () => {
         async function loadOptions() {
             try {
-                const response = await fetch("/api/options");
-
-                if (!response.ok) {
-                    throw new Error("Unable to load selection options.")
-                }
-                const data = await response.json();
+                const data = await apiRequest("/api/options");
                 setDisplayData(data);
             } catch (error) {
                 console.error(error);
                 setMessage("Unable to load selection options. Please try again later.");
+            } finally {
+                setIsLoadingOptions(false);
             }
         }
 
@@ -78,7 +75,7 @@ function Home() {
         setIsSending(true);
 
         try {
-            const response = await fetch("/api/recipe/search", {
+            const data = await apiRequest("/api/recipe/search", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json"
@@ -86,32 +83,23 @@ function Home() {
                 body: JSON.stringify({
                     ingredients: selectedIngredients,
                     macros: selectedMacros,
-                    foodPref: selectedFoodPref,
+                    foodPref: selectedFoodPref
                 })
             });
-
-            const data = await response.json();
-            if (!response.ok) {
-                console.error(data.error);
-                setMessage(data.error);
-                return;
-            }
-            console.log(data);
 
             const recipeObject = {
                 recipes: data.recipes,
                 ingredients: selectedIngredients,
                 macros: selectedMacros,
                 foodPref: selectedFoodPref
-            }
+            };
 
-            navigate("/recipes", { state: recipeObject});
-
-
-        //Error message for backend server outage.
+            navigate("/recipes", { state: recipeObject });
         } catch (error) {
             console.error(error);
-            setMessage("Unable to complete the request. Please try again later.");
+            setMessage(
+                error.message || "Unable to complete the request. Please try again later."
+            );
         } finally {
             setIsSending(false);
         }
@@ -142,6 +130,9 @@ function Home() {
 
                 <h1>Select Ingredients</h1>
                 <p>Choose what you have on hand</p>
+                {isLoadingOptions && (
+                    <p role="status">Loading ingredient options…</p>
+                )}
 
                 {displayData.ingredients.map((category) => (
                     <SelectionSection
@@ -190,7 +181,7 @@ function Home() {
                         className="selectedParams-button-right"
                         type="button"
                         onClick={goToMacros}
-                        disabled={isSending}
+                        disabled={isSending || isLoadingOptions}
                     >
                         {isSending ? "Sending..." : "Next: Macros"}
                     </button>

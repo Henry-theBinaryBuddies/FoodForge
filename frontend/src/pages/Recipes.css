@@ -30,6 +30,25 @@
     }
 }
 
+.recipe-tool-trace {
+    margin-top: 1.5rem;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--accent-bg);
+}
+
+.recipe-tool-trace summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.recipe-tool-arguments {
+    margin: 0.25rem 0 0.75rem;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
 .recipe-back-link {
     display: inline-flex;
     align-items: center;
