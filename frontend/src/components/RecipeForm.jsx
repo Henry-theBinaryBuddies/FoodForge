@@ -37,6 +37,8 @@ function RecipeForm({
             name: ingredient.name,
             quantity: ingredient.quantity ?? "",
             unit: ingredient.unit ?? "",
+            // USDA search name from the AI draft (e.g. "chicken breast"), so saved nutrition matches the draft
+            lookup: ingredient.lookup ?? null,
         }))
     );
     const [validationError, setValidationError] = useState("");
@@ -65,7 +67,8 @@ function RecipeForm({
         setIngredients((previous) =>
             previous.map((ingredient) =>
                 ingredient.rowId === rowId
-                    ? { ...ingredient, [field]: value }
+                    // a renamed ingredient's old lookup would describe the wrong food, so drop it
+                    ? { ...ingredient, [field]: value, ...(field === "name" && { lookup: null }) }
                     : ingredient
             )
         );
@@ -142,6 +145,7 @@ function RecipeForm({
             name: ingredient.name,
             quantity: Number(ingredient.quantity),
             unit: ingredient.unit,
+            ...(ingredient.lookup && { lookup: ingredient.lookup }),
         }));
 
         const invalidIngredient = cleanedIngredients.some(

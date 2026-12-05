@@ -29,7 +29,8 @@ function RecipeEditor() {
                 {
                     method: isEditing ? "PUT" : "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(isEditing ? payload : { ...payload, aiGenerated: true }),
+                    // only a draft that came from the assistant is saved as an AI recipe
+                    body: JSON.stringify(isEditing ? payload : { ...payload, aiGenerated: draft?.aiGenerated === true }),
                 }
             );
             if (!data?.recipe) throw new Error("The server did not confirm the saved recipe.");

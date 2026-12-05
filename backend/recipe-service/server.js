@@ -233,7 +233,29 @@ app.post("/recipes", async function (req,res) {
     //who made it, ai or user
     const source = req.body.aiGenerated === true ? "ai" : "user";
 
-    //save
+    //AI recipes need complete nutrition (the same rule as before saving became the user's choice):
+    //a missing ingredient makes the macros too low, and recipe search filters on them
+    if (source === "ai" && !nutrition.nutritionComplete) {
+        return res.status(422).json({
+            error: `No nutrition data for ${nutrition.missing.join(", ")}, so this AI recipe can't be saved. ` +
+                "Remove or replace those ingredients and try again.",
+            missing: nutrition.missing,
+        });
+    }
+
+    //AI recipes: the model reuses names a lot, so a taken name is not the user's mistake.
+    //same name + same ingredients and amounts = already saved: 200 with the existing recipe (saving twice is harmless);
+    //same name, different recipe = saved as "Name (2)"
+    if (source === "ai") {
+        const saved = saveAiRecipe(db, { ...recipe, ...nutrition });
+        return res.status(saved.saved ? 201 : 200).json({
+            recipe: saved.recipe,
+            alreadySaved: !saved.saved,
+            nutritionComplete: nutrition.nutritionComplete,
+        });
+    }
+
+    //user recipes: the user chose the name, so a taken name is a 409 they can fix
     const result = createRecipe(db, { ...recipe, ...nutrition }, source);
 
     if (result.duplicate) {
@@ -325,6 +347,15 @@ app.delete("/recipes/:id", function (req, res) {
               return res.status(503).json({ error: "Nutrition data is unavailable right now, so the recipe was not saved. Please try again." });
           }
           throw err;
+      }
+
+      //an AI recipe must keep complete nutrition after an edit (same rule as POST /recipes)
+      if (recipe.source === "ai" && !nutrition.nutritionComplete) {
+          return res.status(422).json({
+              error: `No nutrition data for ${nutrition.missing.join(", ")}, so this AI recipe can't be saved. ` +
+                  "Remove or replace those ingredients and try again.",
+              missing: nutrition.missing,
+          });
       }
 
       const result = updateRecipe(db, id, { ...newRecipe, ...nutrition });
