@@ -1,0 +1,110 @@
+openapi: 3.1.0
+info:
+  title: FoodForge Nutrition Service
+  version: 1.0.0
+  description: |
+    Internal nutrition API. Looks ingredients up in USDA FoodData Central
+    (generic Foundation and SR Legacy foods, not branded products).
+    Values are per 100 g of the matched food. Answers are cached in memory for one hour.
+    Every route except /health requires x-api-key. The recipe service and the
+    AI agent service call this service; the browser never calls it directly.
+servers:
+  - url: http://localhost:4003
+
+security:
+  - ServiceApiKey: []
+
+paths:
+  /health:
+    get:
+      summary: Check nutrition service health
+      operationId: getNutritionServiceHealth
+      security: []
+      responses:
+        "200":
+          description: The service is running.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service]
+                properties:
+                  status: {type: string, const: ok}
+                  service: {type: string, const: nutrition-service}
+
+  /nutrition:
+    get:
+      summary: Get nutrition per 100 g for one ingredient
+      operationId: getIngredientNutrition
+      description: |
+        Searches USDA for the ingredient and picks the plainest matching food
+        (e.g. "rice" matches a plain rice, not rice crackers).
+        Some common words are translated first ("bbq" -> "barbecue").
+      parameters:
+        - name: ingredient
+          in: query
+          required: true
+          description: Ingredient name to look up.
+          schema: {type: string, minLength: 1, maxLength: 100}
+          example: chicken breast
+      responses:
+        "200":
+          description: Nutrition per 100 g of the best matching USDA food.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/NutritionResult"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+
+components:
+  securitySchemes:
+    ServiceApiKey:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: Must match SERVICE_API_KEY configured for this service.
+
+  responses:
+    Error:
+      description: |
+        400 missing or too-long ingredient; 401 missing or invalid internal key;
+        404 no USDA match; 429 USDA is rate-limiting; 503 USDA unavailable.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
+
+    NutritionResult:
+      type: object
+      required: [ingredient, source, matchedFood, fdcId, per, calories, protein, fat, carbs]
+      properties:
+        ingredient: {type: string, description: The ingredient that was asked for (trimmed).}
+        source: {type: string, description: USDA FoodData Central.}
+        matchedFood: {type: string, description: Name of the USDA food that was matched.}
+        fdcId: {type: integer, description: USDA FoodData Central id of the matched food.}
+        per: {type: string, const: 100g}
+        calories: {type: integer, minimum: 0, description: kcal per 100 g.}
+        protein: {type: number, minimum: 0, description: Grams per 100 g.}
+        fat: {type: number, minimum: 0, description: Grams per 100 g.}
+        carbs: {type: number, minimum: 0, description: Grams per 100 g.}
+
+      example:
+        ingredient: chicken breast
+        source: USDA FoodData Central
+        matchedFood: "Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw"
+        fdcId: 2646170
+        per: 100g
+        calories: 120
+        protein: 22.5
+        fat: 2.6
+        carbs: 0
