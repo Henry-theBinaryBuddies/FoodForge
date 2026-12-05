@@ -32,8 +32,8 @@ function About() {
                 <li>Find recipes using ingredients you have on hand</li>
                 <li>Ask for macro goals</li>
                 <li>Ask for food preferences</li>
-                <li>Retrieve recipes from backend SQLite database. (In development)</li>
-                <li>Generate recipes using external AI API. (In development)</li>
+                <li>Retrieve recipes from backend SQLite database.</li>
+                <li>Generate recipes using external AI API.</li>
             </ul>
         </main>
         </>

@@ -13,6 +13,8 @@ function Header() {
                     <div className="flex gap-4 text-sm font-semibold">
                         <Link to="/"
                            className="">Home</Link>
+                        <Link to="/library"
+                           className="">Recipes</Link>
                         <Link to="/about"
                            className="">About</Link>
                     </div>

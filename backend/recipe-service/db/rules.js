@@ -97,6 +97,8 @@ const isNonNegativeNumber = (value) => typeof value === "number" && Number.isFin
 //options: selectedIngredients - the user's ingredients (null = don't enforce, e.g. seed recipes)
 //         requiredDiets, cuisines, flavors - the user's food preferences ([] = no preference)
 //         requireNutrition - true when saving (macros must be present)
+//         requireWeights - true for user recipes: every ingredient needs a quantity in g or ml,
+//                          so the server can calculate nutrition (1 ml is counted as 1 g)
 function checkRecipe(db, recipe, options = {}) {
     const {
         selectedIngredients = null,
@@ -104,6 +106,7 @@ function checkRecipe(db, recipe, options = {}) {
         cuisines = [],
         flavors = [],
         requireNutrition = false,
+        requireWeights = false,
     } = options;
     const problems = [];
 
@@ -169,11 +172,18 @@ function checkRecipe(db, recipe, options = {}) {
             if (ing.unit != null && !isNonEmptyString(ing.unit, 20)) {
                 problems.push(`${where}.unit: must be 1-20 characters.`);
             }
+            if (requireWeights && !(typeof ing.quantity === "number" && ing.quantity > 0 &&
+                    WEIGHED_UNITS.has(typeof ing.unit === "string" ? ing.unit.trim().toLowerCase() : ""))) {
+                problems.push(`${where}: "${row.name}" needs a quantity in g or ml.`);
+            }
             ingredients.push({
                 ingredientID: row.ingredientID,
                 name: row.name,
                 quantity: ing.quantity ?? null,
                 unit: ing.unit?.trim() ?? null,
+                //optional USDA search name (AI drafts send the one they used), so saved nutrition
+                //matches the draft; anything that isn't a short string is ignored
+                lookup: isNonEmptyString(ing.lookup, 100) ? ing.lookup.trim() : null,
                 isStaple: row.isStaple === 1,
             });
         }
@@ -257,7 +267,8 @@ function checkRecipe(db, recipe, options = {}) {
             flavors: recipeFlavors,
             servings,
             servingSizeGrams: servingSizeGrams(ingredients, servings),
-            ingredients: ingredients.map(({ name, quantity, unit }) => ({ name, quantity, unit })),
+            ingredients: ingredients.map(({ name, quantity, unit, lookup }) =>
+                ({ name, quantity, unit, ...(lookup && { lookup }) })),
             ...(requireNutrition && {
                 calories: Math.round(recipe.calories),
                 protein: recipe.protein,

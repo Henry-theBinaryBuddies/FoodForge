@@ -92,6 +92,32 @@ so the next recipe search can find them. Recipes with incomplete nutrition data 
 If too few of the user's ingredients fit their diet, the request is refused before any AI call.
 - Node prints an "SQLite is an experimental feature" warning. This is expected and harmless.
 
+## AI assistant: mock mode and live mode
+The AI agent service (`backend/ai-agent-service`, port 4004) runs in one of two modes, set by `AI_MODE`
+in `backend/ai-agent-service/.env` (copy `.env.example` to `.env` first):
+
+- `AI_MODE=mock` (the default, also used if the line is missing): **no Groq key or internet needed.** A scripted
+  stand-in replaces the model. It still calls the real recipe search and USDA nutrition lookups, runs the recipe
+  rules check and the nutrition math, and builds a recipe from the selected ingredients. Mock recipes are marked
+  `mock: true` and are never saved to the database.
+- `AI_MODE=live`: real Groq calls. Set `GROQ_API_KEY` (and `GROQ_MODEL`) in the same `.env`. The recipe and
+  nutrition services must also be running (nutrition needs a USDA key in `backend/nutrition-service/.env`).
+
+Restart the services after changing `.env`. `GET /health` on the AI service (or `/api/health` on the gateway)
+shows the current mode, and the AI service prints it when it starts.
+
+Each AI request has time limits (10 s per Groq call, 75 s per run, 90 s at the gateway), and closing or leaving
+the Recipes page cancels the run so it stops using the AI.
+
+### Automated tests
+```
+cd backend/ai-agent-service
+npm test
+```
+The tests use Node's built-in test runner and fake recipe/nutrition services, so they need no running services,
+Groq key, or database. They cover nutrition targets, timing and cancellation, the nutrition math, the agent in mock
+mode, and the HTTP routes (API key, input validation, diet conflicts, failures).
+
 ## Current scope
 Ingredient selection, preference collection, validation, and frontend-backend communication are implemented.
 The app's selectable options and recipe search are served from the SQLite database.
