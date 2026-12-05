@@ -1,7 +1,12 @@
 require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
+const swaggerUi = require("swagger-ui-express");
+const YAML = require("yaml");
+const fs = require("node:fs");
+const path = require("node:path");
 
+const spec = YAML.parse(fs.readFileSync(path.join(__dirname, "openapi.yaml"), "utf-8"));
 const app = express();
 const PORT = process.env.PORT || 3000;
 const SERVICE_API_KEY = process.env.SERVICE_API_KEY;
@@ -13,8 +18,10 @@ const SERVICES = {
     ai: process.env.AI_SERVICE_URL || "http://localhost:4004",
 };
 
+
 app.use(cors({ origin: process.env.FRONTEND_ORIGIN || "http://localhost:5173" }));
 app.use(express.json());
+app.use("/docs", swaggerUi.serve, swaggerUi.setup(spec));
 
 //forwards a request to a service, adds the internal x-api-key, and passes the
 //service's status and body straight back (including an empty 204)

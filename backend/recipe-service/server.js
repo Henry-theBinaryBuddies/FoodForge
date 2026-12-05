@@ -1,5 +1,10 @@
 require("dotenv").config();
 const express = require("express");
+const swaggerUi = require("swagger-ui-express");
+const YAML = require("yaml");
+const fs = require("node:fs");
+const path = require("node:path");
+
 const { openDatabase } = require("./db/database");
 const { findRecipes } = require("./db/search");
 
@@ -15,11 +20,13 @@ if (getOptions(db).ingredients.length === 0) {
     process.exit(1);
 }
 
+const spec = YAML.parse(fs.readFileSync(path.join(__dirname, "openapi.yaml"), "utf-8"));
 const app = express();
 const PORT = process.env.PORT || 4001;
 const SERVICE_API_KEY = process.env.SERVICE_API_KEY;
 
 app.use(express.json());
+app.use("/docs", swaggerUi.serve, swaggerUi.setup(spec));
 
 //health check: the only route that does not need the internal key
 app.get("/health", function (req, res) {

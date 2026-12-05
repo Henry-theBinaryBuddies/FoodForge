@@ -1,0 +1,443 @@
+openapi: 3.1.0
+info:
+  title: FoodForge API Gateway
+  version: 1.0.0
+  description: |
+    Public FoodForge API. The gateway supplies internal service API keys.
+    Nutrition is per serving. Ingredient quantities cover the whole recipe.
+servers:
+  - url: http://localhost:3000
+
+paths:
+  /api/health:
+    get:
+      summary: Check gateway and downstream service health
+      operationId: getHealth
+      responses:
+        "200":
+          description: All services are available.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Health"}
+        "503":
+          description: A downstream service is unavailable.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Health"}
+
+  /api/options:
+    get:
+      summary: Get selectable ingredients, macros, and preferences
+      operationId: getOptions
+      responses:
+        "200":
+          description: Available selections. Pantry staples are excluded.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Options"}
+        default: {$ref: "#/components/responses/Error"}
+
+  /api/rules:
+    get:
+      summary: Get pantry staples and dietary rules
+      operationId: getRules
+      responses:
+        "200":
+          description: Current recipe rules.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Rules"}
+        default: {$ref: "#/components/responses/Error"}
+
+  /api/recipe/search:
+    post:
+      summary: Find stored recipes matching the user's selections
+      operationId: searchRecipes
+      description:
+        Returns up to four matches. Every non-staple ingredient must
+        be selected. No matches returns an empty recipes array.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SearchRequest"}
+      responses:
+        "200": {$ref: "#/components/responses/RecipeList"}
+        "400": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+
+  /api/recipes:
+    get:
+      summary: List saved recipes
+      operationId: listRecipes
+      responses:
+        "200": {$ref: "#/components/responses/RecipeList"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      summary: Save a user recipe or reviewed AI draft
+      operationId: createRecipe
+      description:
+        The server calculates nutrition and diet labels.
+        AI recipes require complete nutrition. An identical AI recipe
+        returns the existing record; different AI recipes sharing a
+        name receive numbered names.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RecipeWrite"}
+      responses:
+        "200": {$ref: "#/components/responses/RecipeSaved"}
+        "201": {$ref: "#/components/responses/RecipeSaved"}
+        "400": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+
+  /api/recipes/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+    get:
+      summary: Get a saved recipe
+      operationId: getRecipe
+      responses:
+        "200":
+          description: Saved recipe.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RecipeResult"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      summary: Replace an editable recipe
+      operationId: updateRecipe
+      description: |
+        Send the complete editable recipe. The ID and source are
+        preserved. Nutrition and diet labels are recalculated.
+        Starter recipes cannot be edited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RecipeWrite"}
+      responses:
+        "200": {$ref: "#/components/responses/RecipeSaved"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      summary: Delete a saved user or AI recipe
+      operationId: deleteRecipe
+      description: Starter recipes cannot be deleted.
+      responses:
+        "204": {description: Recipe deleted. No response body.}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+
+  /api/nutrition:
+    get:
+      summary: Look up USDA nutrition per 100 grams
+      operationId: getNutrition
+      parameters:
+        - name: ingredient
+          in: query
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 100}
+          example: chicken
+      responses:
+        "200":
+          description: Best matching USDA food and its nutrition.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Nutrition"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+
+  /api/assistant/recipe:
+    post:
+      summary: Generate an unsaved AI recipe draft
+      operationId: generateRecipe
+      description:
+        Uses selected ingredients and allowed pantry staples.
+        Diets are enforced; unmet macro targets are reported.
+        Mock mode replaces Groq calls but still uses downstream services.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AssistantRequest"}
+      responses:
+        "200":
+          description: Generated draft and validation metadata.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AssistantResult"}
+        "400": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        "504": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+
+components:
+  responses:
+    Error:
+      description: |
+        Request failed. Status meanings:
+        400 invalid input; 401 rejected internal service key;
+        403 protected starter recipe; 404 resource not found;
+        409 duplicate name; 422 incompatible diet or incomplete AI nutrition;
+        429 provider rate limit; 500 unexpected error;
+        502 unreachable service or invalid AI output;
+        503 unavailable dependency; 504 request deadline exceeded.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    RecipeList:
+      description: Matching or saved recipes. The array may be empty.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [recipes]
+            properties:
+              recipes: {type: array, items: {$ref: "#/components/schemas/Recipe"}}
+    RecipeSaved:
+      description: Recipe saved, updated, or returned because it was already saved.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/RecipeResult"
+              - type: object
+                required: [nutritionComplete]
+                properties:
+                  nutritionComplete: {type: boolean}
+                  alreadySaved: {type: boolean}
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
+        details: {$ref: "#/components/schemas/StringList"}
+        problems: {$ref: "#/components/schemas/StringList"}
+        missing: {$ref: "#/components/schemas/StringList"}
+
+    StringList:
+      type: array
+      items: {type: string}
+
+    Health:
+      type: object
+      required: [status, gateway, services]
+      properties:
+        status: {type: string, enum: [ok, degraded]}
+        gateway: {type: string, const: up}
+        services:
+          type: object
+          additionalProperties: {type: string, enum: [up, down]}
+
+    Options:
+      type: object
+      required: [ingredients, macros, foodPref]
+      properties:
+        ingredients:
+          type: array
+          items:
+            type: object
+            properties:
+              name: {type: string}
+              description: {type: [string, "null"]}
+              items: {type: array, items: {$ref: "#/components/schemas/Option"}}
+        macros: {type: array, items: {$ref: "#/components/schemas/OptionGroup"}}
+        foodPref: {type: array, items: {$ref: "#/components/schemas/OptionGroup"}}
+
+    Option:
+      type: object
+      properties:
+        name: {type: string}
+        img: {type: [string, "null"]}
+        description: {type: [string, "null"]}
+
+    OptionGroup:
+      type: object
+      properties:
+        name: {type: string}
+        toggles: {type: array, items: {$ref: "#/components/schemas/Option"}}
+
+    Rules:
+      type: object
+      properties:
+        staples: {$ref: "#/components/schemas/StringList"}
+        dietExclusions:
+          type: object
+          additionalProperties: {$ref: "#/components/schemas/StringList"}
+        minSelectedUsed: {type: integer, example: 2}
+
+    SearchRequest:
+      type: object
+      required: [ingredients, macros, foodPref]
+      properties:
+        ingredients:
+          type: array
+          minItems: 2
+          items: {type: string}
+          description: At least two distinct selectable ingredient names.
+        macros:
+          type: object
+          required: [Calories, Protein, Fat, Carbohydrates]
+          properties:
+            Calories: {type: [string, "null"], enum: [Low, Medium, High, Very High, null]}
+            Protein: {type: [string, "null"], enum: [Low, Standard, High, Ultra, null]}
+            Fat: {type: [string, "null"], enum: [Low, Balanced, High, null]}
+            Carbohydrates: {type: [string, "null"], enum: [No Carb, Low Carb, Moderate, High, null]}
+        foodPref:
+          type: object
+          required: [Cuisine, Diet, Flavor Profile]
+          properties:
+            Cuisine: {$ref: "#/components/schemas/StringList"}
+            Diet: {$ref: "#/components/schemas/StringList"}
+            Flavor Profile: {$ref: "#/components/schemas/StringList"}
+      example:
+        ingredients: [Chicken, Rice]
+        macros: {Calories: null, Protein: null, Fat: null, Carbohydrates: null}
+        foodPref: {Cuisine: [], Diet: [], Flavor Profile: []}
+
+    AssistantRequest:
+      type: object
+      required: [ingredients]
+      properties:
+        ingredients:
+          type: array
+          minItems: 1
+          maxItems: 15
+          items: {type: string, maxLength: 50}
+        macros:
+          type: object
+          description: Macro option names from GET /api/options; null means no preference.
+          additionalProperties: {type: [string, "null"], maxLength: 30}
+        foodPref:
+          type: object
+          description: Preference option names from GET /api/options.
+          additionalProperties:
+            type: array
+            maxItems: 15
+            items: {type: string, maxLength: 30}
+      example:
+        ingredients: [Chicken, Rice]
+        macros: {}
+        foodPref: {}
+
+    RecipeWrite:
+      type: object
+      required: [name, instructions, cuisine, ingredients]
+      description: |
+        Ingredient quantities cover the whole recipe.
+        Use known catalog ingredients with no duplicate names and at
+        least one non-staple. The aiGenerated flag is used on creation.
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        description: {type: [string, "null"]}
+        instructions: {type: string, minLength: 1, maxLength: 5000}
+        cuisine: {type: string}
+        flavors: {type: array, items: {type: string}}
+        servings: {type: integer, minimum: 1, maximum: 12, default: 1}
+        aiGenerated: {type: boolean, default: false}
+        ingredients:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            required: [name, quantity, unit]
+            properties:
+              name: {type: string}
+              quantity: {type: number, exclusiveMinimum: 0}
+              unit: {type: string, enum: [g, ml]}
+              lookup: {type: [string, "null"], maxLength: 100}
+
+    Recipe:
+      type: object
+      properties:
+        recipeID: {type: integer, minimum: 1}
+        source: {type: string, enum: [seed, user, ai]}
+        name: {type: string}
+        description: {type: [string, "null"]}
+        instructions: {type: string}
+        cuisine: {type: string}
+        servings: {type: integer, minimum: 1}
+        servingSizeGrams: {type: [number, "null"]}
+        calories: {type: integer, minimum: 0}
+        protein: {type: number, minimum: 0}
+        fat: {type: number, minimum: 0}
+        carbs: {type: number, minimum: 0}
+        diets: {$ref: "#/components/schemas/StringList"}
+        flavors: {$ref: "#/components/schemas/StringList"}
+        matchedCount: {type: integer}
+        totalCount: {type: integer}
+        ingredients:
+          type: array
+          items:
+            type: object
+            properties:
+              name: {type: string}
+              quantity: {type: [number, "null"]}
+              unit: {type: [string, "null"]}
+              lookup: {type: [string, "null"]}
+
+    RecipeResult:
+      type: object
+      required: [recipe]
+      properties:
+        recipe: {$ref: "#/components/schemas/Recipe"}
+
+    Nutrition:
+      type: object
+      properties:
+        ingredient: {type: string}
+        source: {type: string, const: USDA FoodData Central}
+        matchedFood: {type: string}
+        fdcId: {type: integer}
+        per: {type: string, const: 100g}
+        calories: {type: integer, minimum: 0}
+        protein: {type: number, minimum: 0}
+        fat: {type: number, minimum: 0}
+        carbs: {type: number, minimum: 0}
+
+    AssistantResult:
+      allOf:
+        - $ref: "#/components/schemas/RecipeResult"
+        - type: object
+          properties:
+            saved: {type: boolean, const: false}
+            aiGenerated: {type: boolean, const: true}
+            mock: {type: boolean}
+            nutritionComplete: {type: boolean}
+            targetsMet: {type: boolean}
+            targetMisses: {$ref: "#/components/schemas/StringList"}
+            nutritionSources: {type: array, items: {type: object}}
+            toolsUsed:
+              type: array
+              items:
+                type: object
+                properties:
+                  tool: {type: string}
+                  args: {type: object}
+            timing: {type: object}
