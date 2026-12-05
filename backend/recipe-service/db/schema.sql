@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS RECIPEINGREDIENT (
     ingredientID INTEGER NOT NULL REFERENCES INGREDIENT (ingredientID),
     quantity REAL CHECK (quantity IS NULL OR quantity > 0),
     unit TEXT,
+    lookup TEXT,   -- the USDA search name used for nutrition, e.g. "chicken breast" (null = use the ingredient's name)
     PRIMARY KEY (recipeID, ingredientID)
 );
 

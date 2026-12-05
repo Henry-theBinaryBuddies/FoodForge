@@ -21,6 +21,7 @@ const ADDED_COLUMNS = [
     ["FLAVORPROFILE", "imageURL", "TEXT"],
     ["RECIPE", "servings", "INTEGER NOT NULL DEFAULT 1 CHECK (servings > 0)"],
     ["RECIPE", "servingSizeGrams", "REAL CHECK (servingSizeGrams IS NULL OR servingSizeGrams > 0)"],
+    ["RECIPEINGREDIENT", "lookup", "TEXT"],
 ];
 
 function addMissingColumns(db) {

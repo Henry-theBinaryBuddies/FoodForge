@@ -21,7 +21,7 @@ function getRecipe(db, recipeID) {
     return {
         ...row,
         ingredients: db.prepare(`
-            SELECT i.name, ri.quantity, ri.unit
+            SELECT i.name, ri.quantity, ri.unit, ri.lookup
             FROM RECIPEINGREDIENT ri
             JOIN INGREDIENT i ON i.ingredientID = ri.ingredientID
             WHERE ri.recipeID = ?
@@ -37,9 +37,10 @@ function getRecipe(db, recipeID) {
     };
 }
 
-//the recipe's ingredient names, sorted and lowercased, as one comparable string
-function ingredientKey(names) {
-    return names.map((name) => name.toLowerCase()).sort().join("|");
+//the recipe's ingredients (name + amount), sorted and lowercased, as one comparable string.
+//amounts count: a reviewed AI draft whose quantities the user changed is a different recipe
+function ingredientKey(ingredients) {
+    return ingredients.map((i) => `${i.name}:${i.quantity ?? ""}${i.unit ?? ""}`.toLowerCase()).sort().join("|");
 }
 
 //the id of a catalog row by its exact database name (checkRecipe already fixed the spelling)
@@ -69,9 +70,10 @@ function insertRecipeRows(db, recipe, name, source) {
 //writes a recipe's ingredient, diet and flavor links (used by insertRecipeRows and updateRecipe)
 function insertLinks(db, recipeID, recipe) {
     const linkIngredient = db.prepare(
-        "INSERT INTO RECIPEINGREDIENT (recipeID, ingredientID, quantity, unit) VALUES (?, ?, ?, ?)");
+        "INSERT INTO RECIPEINGREDIENT (recipeID, ingredientID, quantity, unit, lookup) VALUES (?, ?, ?, ?, ?)");
     for (const ing of recipe.ingredients) {
-        linkIngredient.run(recipeID, idOf(db, "INGREDIENT", "ingredientID", ing.name), ing.quantity, ing.unit);
+        linkIngredient.run(recipeID, idOf(db, "INGREDIENT", "ingredientID", ing.name), ing.quantity, ing.unit,
+            ing.lookup ?? null);
     }
     const linkDiet = db.prepare("INSERT INTO RECIPEDIET (recipeID, dietID) VALUES (?, ?)");
     for (const diet of recipe.diets) linkDiet.run(recipeID, idOf(db, "DIET", "dietID", diet));
@@ -144,8 +146,7 @@ function saveAiRecipe(db, recipe) {
         const sameName = db.prepare("SELECT recipeID FROM RECIPE WHERE name = ?").get(recipe.name);
         if (sameName) {
             const existing = getRecipe(db, sameName.recipeID);
-            if (ingredientKey(existing.ingredients.map((i) => i.name)) ===
-                ingredientKey(recipe.ingredients.map((i) => i.name))) {
+            if (ingredientKey(existing.ingredients) === ingredientKey(recipe.ingredients)) {
                 db.exec("COMMIT");
                 return { recipe: existing, saved: false, duplicate: true };
             }

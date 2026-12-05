@@ -181,6 +181,9 @@ function checkRecipe(db, recipe, options = {}) {
                 name: row.name,
                 quantity: ing.quantity ?? null,
                 unit: ing.unit?.trim() ?? null,
+                //optional USDA search name (AI drafts send the one they used), so saved nutrition
+                //matches the draft; anything that isn't a short string is ignored
+                lookup: isNonEmptyString(ing.lookup, 100) ? ing.lookup.trim() : null,
                 isStaple: row.isStaple === 1,
             });
         }
@@ -264,7 +267,8 @@ function checkRecipe(db, recipe, options = {}) {
             flavors: recipeFlavors,
             servings,
             servingSizeGrams: servingSizeGrams(ingredients, servings),
-            ingredients: ingredients.map(({ name, quantity, unit }) => ({ name, quantity, unit })),
+            ingredients: ingredients.map(({ name, quantity, unit, lookup }) =>
+                ({ name, quantity, unit, ...(lookup && { lookup }) })),
             ...(requireNutrition && {
                 calories: Math.round(recipe.calories),
                 protein: recipe.protein,

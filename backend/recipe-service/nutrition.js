@@ -37,11 +37,12 @@ async function lookupPer100g(name) {
     return { calories: data.calories, protein: data.protein, fat: data.fat, carbs: data.carbs };
 }
 
-//ingredients: [{ name, quantity, unit }] with every quantity in g or ml (checkRecipe's requireWeights made sure)
+//ingredients: [{ name, quantity, unit, lookup? }] with every quantity in g or ml (checkRecipe's requireWeights made sure)
+//lookup: the USDA search name an AI draft used ("chicken breast"); without it the ingredient's name is used
 //returns { calories, protein, fat, carbs, nutritionComplete, missing } with values PER SERVING
 async function calculateNutrition(ingredients, servings) {
     //look every ingredient up at the same time instead of one after another (much faster)
-    const per100g = await Promise.all(ingredients.map((ing) => lookupPer100g(ing.name)));
+    const per100g = await Promise.all(ingredients.map((ing) => lookupPer100g(ing.lookup ?? ing.name)));
     //per100g[i] belongs to ingredients[i]; it is null if there was no data
 
     const total = { calories: 0, protein: 0, fat: 0, carbs: 0 };
