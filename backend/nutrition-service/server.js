@@ -1,7 +1,12 @@
 require("dotenv").config();
 const express = require("express");
+const swaggerUi = require("swagger-ui-express");
+const YAML = require("yaml");
+const fs = require("node:fs");
+const path = require("node:path");
 
 const app = express();
+const spec = YAML.parse(fs.readFileSync(path.join(__dirname, "openapi.yaml"), "utf-8"));
 const PORT = process.env.PORT || 4003;
 const SERVICE_API_KEY = process.env.SERVICE_API_KEY;
 
@@ -89,6 +94,7 @@ function scoreFood(food, query) {
 }
 
 app.use(express.json());
+app.use("/docs", swaggerUi.serve, swaggerUi.setup(spec));
 
 app.get("/health", function (req, res) {
     res.json({ status: "ok", service: "nutrition-service" });

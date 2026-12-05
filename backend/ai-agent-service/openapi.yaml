@@ -1,0 +1,226 @@
+openapi: 3.1.0
+info:
+  title: FoodForge AI Agent Service
+  version: 1.0.0
+  description: |
+    Internal AI recipe assistant. An agent (Groq tool calling) drafts a recipe from the
+    user's selections, using two tools: searchRecipes (recipe service) and
+    getIngredientNutrition (nutrition service). The draft is checked against the recipe
+    rules, and its nutrition is calculated per serving from USDA data.
+
+    The draft is NOT saved. The user reviews it and saves it with POST /recipes.
+
+    Mock mode (AI_MODE=mock, the default) replaces the Groq calls with a stand-in, so the
+    project runs without a Groq key. It still calls the recipe and nutrition services.
+    AI_MODE=live uses Groq.
+
+    Every route except /health requires x-api-key.
+servers:
+  - url: http://localhost:4004
+
+security:
+  - ServiceApiKey: []
+
+paths:
+  /health:
+    get:
+      summary: Check AI agent service health
+      operationId: getAiServiceHealth
+      security: []
+      responses:
+        "200":
+          description: The service is running. mode says whether Groq is used.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service, mode]
+                properties:
+                  status: {type: string, const: ok}
+                  service: {type: string, const: ai-agent-service}
+                  mode: {type: string, enum: [mock, live]}
+
+  /test-ai:
+    get:
+      summary: Check that the AI provider answers
+      operationId: testAi
+      description: Sends one short prompt to Groq. In mock mode it returns a fixed reply.
+      responses:
+        "200":
+          description: The AI's reply.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reply]
+                properties:
+                  reply: {type: string}
+                  mock: {type: boolean, description: Present (true) only in mock mode.}
+        "401": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+
+  /assistant/recipe:
+    post:
+      summary: Generate an unsaved AI recipe draft
+      operationId: generateAiRecipe
+      description: |
+        Every selection must be a value from the recipe service's GET /options.
+        Diets are checked before any AI call. The agent may retry to hit macro
+        targets; targets it still misses are reported in targetMisses.
+        A run is limited to 75 seconds.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AssistantRequest"}
+      responses:
+        "200":
+          description: The generated draft and how it was made.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AssistantResult"}
+
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        "504": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+
+components:
+  securitySchemes:
+    ServiceApiKey:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: Must match SERVICE_API_KEY configured for this service.
+
+  responses:
+    Error:
+      description: |
+        400 invalid request or unknown selections; 401 missing or invalid internal key;
+        422 not enough selected ingredients fit the selected diets;
+        429 AI provider busy; 502 the AI could not produce a valid recipe;
+        503 AI provider or a downstream service unavailable; 504 the run took too long.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+
+  schemas:
+    StringList:
+      type: array
+      items: {type: string}
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
+        details: {$ref: "#/components/schemas/StringList"}
+
+    AssistantRequest:
+      type: object
+      required: [ingredients]
+      properties:
+        ingredients:
+          type: array
+          minItems: 1
+          maxItems: 15
+          items: {type: string, maxLength: 50}
+        macros:
+          type: object
+          description: Macro option names from GET /options; null means no preference.
+          additionalProperties: {type: [string, "null"], maxLength: 30}
+        foodPref:
+          type: object
+          description: Preference option names from GET /options.
+          additionalProperties:
+            type: array
+            maxItems: 15
+            items: {type: string, maxLength: 30}
+      example:
+        ingredients: [Chicken, Rice, Garlic]
+        macros: {Protein: High}
+        foodPref: {Cuisine: [Chinese], Diet: [], Flavor Profile: [Savory]}
+
+    AiRecipe:
+      type: object
+      description: |
+        The draft recipe (recipeSchema.js) plus its nutrition per serving.
+        It has no recipeID because it is not saved yet.
+      required: [name, description, cuisine, diets, flavors, servings, ingredients, instructions,
+                 calories, protein, fat, carbs]
+      properties:
+        name: {type: string, minLength: 1}
+        description: {type: string}
+        cuisine: {type: string, description: A cuisine from GET /options.}
+        diets: {$ref: "#/components/schemas/StringList"}
+        flavors: {$ref: "#/components/schemas/StringList"}
+        servings: {type: integer, minimum: 1, maximum: 12}
+        servingSizeGrams: { type: number, exclusiveMinimum: 0, description: Grams in one serving. }
+        ingredients:
+          type: array
+          minItems: 1
+          maxItems: 15
+          items:
+            type: object
+            required: [ name, quantity, unit, lookup ]
+            properties:
+              name: { type: string, minLength: 1 }
+              quantity: { type: number, exclusiveMinimum: 0, description: Amount for the whole recipe. }
+              unit: { type: string, enum: [ g, ml ] }
+              lookup: { type: string, minLength: 1, description: The USDA search name (e.g. white rice). }
+
+        instructions: {type: string, minLength: 1}
+        calories: {type: integer, minimum: 0, description: kcal per serving.}
+        protein: {type: number, minimum: 0, description: Grams per serving.}
+        fat: {type: number, minimum: 0, description: Grams per serving.}
+        carbs: {type: number, minimum: 0, description: Grams per serving.}
+
+    AssistantResult:
+      type: object
+      required: [recipe, nutritionComplete, toolsUsed, targetsMet, targetMisses, saved, aiGenerated]
+      properties:
+        recipe: {$ref: "#/components/schemas/AiRecipe"}
+        nutritionSources:
+          type: array
+          description: Which USDA food each ingredient's numbers came from.
+          items:
+            type: object
+            required: [ingredient, grams, matchedFood]
+            properties:
+              ingredient: {type: string}
+              grams: {type: number}
+              matchedFood: {type: [string, "null"], description: null when USDA had no data.}
+              note: {type: string}
+        nutritionComplete: {type: boolean, description: false if some ingredient had no nutrition data.}
+        toolsUsed:
+          type: array
+          description: Every tool call the agent made, in order.
+          items:
+            type: object
+            required: [tool, args]
+            properties:
+              tool: {type: string, enum: [searchRecipes, getIngredientNutrition]}
+              args: {type: object}
+        targetsMet: {type: boolean}
+        targetMisses: {$ref: "#/components/schemas/StringList"}
+        timing:
+          type: object
+          description: How long each step of the run took.
+          properties:
+            totalMs: {type: integer}
+            steps:
+              type: array
+              items:
+                type: object
+                properties:
+                  label: {type: string}
+                  ms: {type: integer}
+        saved: {type: boolean, const: false, description: Drafts are never saved by this route.}
+        aiGenerated: {type: boolean, const: true}
+        mock: {type: boolean, description: Present (true) only in mock mode.}
