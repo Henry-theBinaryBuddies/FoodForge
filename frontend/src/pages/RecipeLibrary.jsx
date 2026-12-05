@@ -47,6 +47,8 @@ function RecipeLibrary() {
         <main className="recipes recipe-library-page">
             <div className="recipes recipe-library">
                 <h1>Recipe Library</h1>
+                {isLoading && <p role="status">Loading recipes...</p>}
+                {error !== "" && <p role="alert">{error}</p>}
                 {location.state?.message && (
                     <div className="recipe-library-notice">
                         <p role="status">{location.state.message}</p>
@@ -55,6 +57,7 @@ function RecipeLibrary() {
                         </button>
                     </div>
                 )}
+                {!isLoading && error === "" && recipes.length === 0 && <p>No recipes have been saved yet.</p>}
                 <ul className="recipe-library-list">
                     {recipes.map((recipe) => (
                         <li key={recipe.recipeID}>

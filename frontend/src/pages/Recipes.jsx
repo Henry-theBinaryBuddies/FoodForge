@@ -155,14 +155,15 @@ function Recipes(){
                             ? "No recipes match your ingredients and preferences."
                             : "Choose your ingredients to find recipes."}
                     </p>
-                    {(recipes.length === 0 || (generationError !== "" && !canRetry)) && (
-                        <Link to="/" className="recipe-back-link">
-                            Back to Ingredients
-                        </Link>
-                    )}
+
                 </>
             ) : (
                 <RecipeCard recipe={recipes[recipeIndex]} />
+            )}
+            {(recipes.length === 0 || (generationError !== "" && !canRetry)) && (
+                <Link to="/" className="recipe-back-link">
+                    Back to Ingredients
+                </Link>
             )}
             {recipes[recipeIndex]?.isDraft && (
                 <Link to="/library/new" className="recipe-back-link"
