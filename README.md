@@ -209,8 +209,6 @@ Woohoo! Your API descriptions are valid. 🎉
 
 ## 5. AI Agent
 
-<!-- TODO (Nic): check this section, it's your service -->
-
 **User task.** "Create a recipe from the ingredients I have that fits my diet and nutrition goals."
 
 **Tools** (each calls another service through its API with `x-api-key`):
@@ -225,12 +223,11 @@ the recipe draft (name, cuisine, diets, flavors, servings, ingredients in g/ml, 
 plus `toolsUsed`, `nutritionSources`, `targetsMet`, `targetMisses`, `saved: false` and `aiGenerated: true`.
 The draft is validated with zod and checked against the recipe rules before it is returned.
 
-**Sample `toolsUsed` trace** (mock mode, Chicken + Rice + Garlic):
-<!-- TODO: replace with a trace from a live run -->
+**Sample `toolsUsed` trace** (live run with Groq, Chicken + Rice + Garlic, result "Garlic Chicken with Rice"):
 ```json
 "toolsUsed": [
   { "tool": "searchRecipes", "args": { "ingredients": ["Chicken", "Rice", "Garlic"] } },
-  { "tool": "getIngredientNutrition", "args": { "ingredients": ["chicken breast", "white rice", "garlic", "olive oil", "salt"] } }
+  { "tool": "getIngredientNutrition", "args": { "ingredients": ["chicken breast", "white rice", "garlic", "olive oil"] } }
 ]
 ```
 
@@ -246,7 +243,7 @@ The draft is validated with zod and checked against the recipe rules before it i
 Groq key. It still calls the real recipe and nutrition services and returns a schema-valid draft marked `mock: true`.
 `AI_MODE=live` with `GROQ_API_KEY` uses Groq.
 
-**Known limitations and ethics.** <!-- TODO (Nic): check -->
+**Known limitations and ethics.**
 - **Accuracy and overreliance.** Nutrition is an estimate: USDA's best match is not always the exact food
   (e.g. "rice" may match a specific variety), and amounts are planned by the AI. The app shows which USDA food each
   value came from, but users should not rely on it for medical diets.
@@ -332,7 +329,10 @@ except where noted. Test recipe body (used in 1 and 3):
 |---|---|---|
 | Abby | Recipe service data, CRUD and nutrition | Recipe CRUD routes (list, view, create, edit, delete) with validation and consistent errors (400/403/404/409/503); transactional create/update in `db/save.js`; server-side nutrition per serving from the nutrition service (service-to-service call); database migration for user recipes; OpenAPI specs and Swagger UI for the nutrition and AI agent services; `lint:api` for all four specs; README and test results |
 | Henry | Frontend | TODO |
-| Nic | Gateway, nutrition service, AI agent | TODO |
+| Nic | Gateway, nutrition service, AI agent | 
+API gateway: one public entry point that adds the internal key, forwards the recipe CRUD, search and assistant routes, and returns 502/503/504 when a service is down or slow;
+nutrition service: USDA FoodData Central lookups for nutrition value of each ingredient with an in-memory cache;
+AI agent: Groq tool-calling loop (`searchRecipes`, `getIngredientNutrition`) with zod validation, rule checks, and up to 3 correction attempts; guardrails: step and time limits, rate-limit handling, and cancellation when the user leaves the page (frontend to gateway to agent); mock mode (`AI_MODE=mock`) so the project runs without a Groq key; removed automatic saving so drafts are returned for the user to review, and kept saved nutrition matching the draft (`lookup` field); 26 automated tests for the AI service (`npm test`) |
 
 ### AI Assistance
 
@@ -352,7 +352,17 @@ reviewed it, and what you implemented and tested yourselves -->
 
 **Henry:** TODO
 
-**Nic:** TODO
+**Nic**
+- **Tool:** Claude Code (Anthropic).
+- **Helped with:** setting up the API gateway, guiding me step by step through the AI agent integration (tool calling,
+  validation, time limits), reducing token usage, writing the automated tests, merging teammates' branches, and
+  commits and pull requests.
+- **Significant AI-suggested code:**  mock mode in `mockGroq.js`,
+  cancellation and time limits in `timing.js`, and the automated tests in `test/`. Before each change I had it explain
+  the code, then I reviewed the diffs and ran the tests and the app before committing.
+- **Implemented and tested myself:** the `try-tool.js`, `try-groq.js` and `try-agent.js` scripts, which test the AI
+  pieces one step at a time (one tool, one Groq round, then the full agent) against the real services; manual testing
+  of the full app in the browser in mock and live mode.
 
 ### Final Sprint Review (Sprint 3)
 
