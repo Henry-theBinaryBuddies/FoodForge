@@ -31,6 +31,9 @@ paths:
                 properties:
                   status: {type: string, const: ok}
                   service: {type: string, const: nutrition-service}
+              example:
+                { status: ok, service: nutrition-service }
+        "500": {$ref: "#/components/responses/InternalServerError"}
 
   /nutrition:
     get:
@@ -53,12 +56,13 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/NutritionResult"}
-        "400": {$ref: "#/components/responses/Error"}
-        "401": {$ref: "#/components/responses/Error"}
-        "404": {$ref: "#/components/responses/Error"}
-        "429": {$ref: "#/components/responses/Error"}
-        "503": {$ref: "#/components/responses/Error"}
-        default: {$ref: "#/components/responses/Error"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+        default: {$ref: "#/components/responses/InternalServerError"}
 
 components:
   securitySchemes:
@@ -69,13 +73,49 @@ components:
       description: Must match SERVICE_API_KEY configured for this service.
 
   responses:
-    Error:
+    BadRequest:
       description: |
-        400 missing or too-long ingredient; 401 missing or invalid internal key;
-        404 no USDA match; 429 USDA is rate-limiting; 503 USDA unavailable.
+        The request contains invalid data.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error: The request body is not valid JSON.
+
+    Unauthorized:
+      description: "The x-api-key header is missing or does not match SERVICE_API_KEY."
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
+          example: {"error":"Missing or invalid API key."}
+
+    NotFound:
+      description: "The requested resource could not be found."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {"error":"No nutrition data was found for 'unknown food'."}
+
+    RateLimited:
+      description: "An external provider is rate-limiting requests. Wait before retrying."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {"error":"The nutrition data source is rate-limiting requests. Please try again shortly."}
+
+    ServiceUnavailable:
+      description: "USDA nutrition data is temporarily unavailable."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {"error":"The nutrition data source is temporarily unavailable."}
+
+    InternalServerError:
+      description: "An unexpected server error occurred."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {"error":"Something went wrong in the nutrition service."}
 
   schemas:
     Error:
