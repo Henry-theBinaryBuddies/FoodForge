@@ -62,9 +62,13 @@ Users can save, edit and delete their own recipes in the Recipe Library.
 
 ### Diagrams
 
-<!-- TODO (team): export both diagrams to docs/diagrams/ (diagrams.net, Mermaid, ...). They must match what we built. -->
+Made with Mermaid. The source is in `docs/diagrams/*.mmd` (edit it at https://mermaid.live and export a new PNG).
+
+**Microservices architecture**
 
 ![Microservices architecture](docs/diagrams/architecture.png)
+
+**AI agent sequence** (`POST /api/assistant/recipe`)
 
 ![AI agent sequence diagram](docs/diagrams/ai-sequence.png)
 
@@ -335,7 +339,7 @@ except where noted. Test recipe body (used in 1 and 3):
 <!-- TODO (each member): tools used (or "None"), what they helped with, significant AI-suggested code and how you
 reviewed it, and what you implemented and tested yourselves -->
 
-**Abby** <!-- TODO (Abby): check this is accurate and in your own words -->
+**Abby**
 - **Tool:** Claude Code (Anthropic).
 - **Helped with:** planning the CRUD work, scaffolding code and specs for me to complete, explaining errors, reviewing my
   code, running tests, and drafting README sections.
