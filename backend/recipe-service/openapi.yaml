@@ -29,6 +29,9 @@ paths:
                 properties:
                   status: {type: string, const: ok}
                   service: {type: string, const: recipe-service}
+              example:
+                { status: ok, service: recipe-service }
+        "500": {$ref: "#/components/responses/InternalServerError"}
 
   /options:
     get:
@@ -40,8 +43,9 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Options"}
-        "401": {$ref: "#/components/responses/Error"}
-        default: {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+        default: {$ref: "#/components/responses/InternalServerError"}
 
   /rules:
     get:
@@ -53,8 +57,9 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Rules"}
-        "401": {$ref: "#/components/responses/Error"}
-        default: {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+        default: {$ref: "#/components/responses/InternalServerError"}
 
   /recipe/search:
     post:
@@ -71,9 +76,10 @@ paths:
             schema: {$ref: "#/components/schemas/SearchRequest"}
       responses:
         "200": {$ref: "#/components/responses/RecipeList"}
-        "400": {$ref: "#/components/responses/Error"}
-        "401": {$ref: "#/components/responses/Error"}
-        default: {$ref: "#/components/responses/Error"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+        default: {$ref: "#/components/responses/InternalServerError"}
 
   /recipe/validate:
     post:
@@ -107,9 +113,28 @@ paths:
                     properties:
                       valid: {type: boolean, const: false}
                       problems: {$ref: "#/components/schemas/StringList"}
-        "400": {$ref: "#/components/responses/Error"}
-        "401": {$ref: "#/components/responses/Error"}
-        default: {$ref: "#/components/responses/Error"}
+              examples:
+                validDraft:
+                  summary: Draft accepted and normalized
+                  value:
+                    valid: true
+                    recipe:
+                      name: Swagger Chicken and Rice
+                      description: A simple chicken and rice dish
+                      instructions: Cook the chicken and rice, then combine and serve
+                      cuisine: American
+                      diets: [ Gluten-Free ]
+                      flavors: []
+                      servings: 2
+                      servingSizeGrams: 225
+                      ingredients:
+                        - { name: Chicken, quantity: 300, unit: g, lookup: chicken breast }
+                        - { name: Rice, quantity: 150, unit: g, lookup: white rice }
+                invalidDraft: { summary: Well-formed request containing an invalid draft, value: { valid: false, problems: [ "name: must be 1-100 characters." ] } }
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+        default: {$ref: "#/components/responses/InternalServerError"}
 
   /recipe:
     post:
@@ -133,13 +158,36 @@ paths:
                       allOf:
                         - $ref: "#/components/schemas/RecipeDraft"
                         - $ref: "#/components/schemas/NutritionValues"
+            example:
+              recipe:
+                name: Blueberry Egg Flip
+                description: A quick, sweet‑savory omelette bursting with fresh blueberries.
+                instructions: 1. Beat the eggs lightly with a pinch of salt and pepper. 2. Heat the olive oil in a non‑stick skillet over medium heat. 3. Pour the eggs into the skillet and let them set for a few seconds. 4. Scatter the blueberries over the eggs. 5. When the edges firm, fold the omelette in half and cook for another minute. 6. Transfer to a plate and drizzle with honey for a sweet finish.
+                cuisine: American
+                diets: [ Vegetarian, Gluten-Free ]
+                flavors: [ Savory, Sweet ]
+                servings: 1
+                servingSizeGrams: 168
+                ingredients:
+                  - { name: Eggs, quantity: 100, unit: g, lookup: egg }
+                  - { name: Blueberries, quantity: 50, unit: g, lookup: blueberries }
+                  - { name: Olive Oil, quantity: 10, unit: g, lookup: olive oil }
+                  - { name: Salt, quantity: 2, unit: g, lookup: salt }
+                  - { name: Black Pepper, quantity: 1, unit: g, lookup: black pepper }
+                  - { name: Honey, quantity: 5, unit: g, lookup: honey }
+                calories: 278
+                protein: 13.1
+                fat: 19.7
+                carbs: 12.8
+              selections: { ingredients: [ Eggs, Blueberries ], foodPref: { Cuisine: [ American ], Diet: [], Flavor Profile: [] } }
       responses:
         "200": {$ref: "#/components/responses/AiSaved"}
         "201": {$ref: "#/components/responses/AiSaved"}
-        "400": {$ref: "#/components/responses/Error"}
-        "401": {$ref: "#/components/responses/Error"}
-        "422": {$ref: "#/components/responses/Error"}
-        default: {$ref: "#/components/responses/Error"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "422": {$ref: "#/components/responses/UnprocessableRecipe"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+        default: {$ref: "#/components/responses/InternalServerError"}
 
   /recipes:
     get:
@@ -147,8 +195,9 @@ paths:
       operationId: listStoredRecipes
       responses:
         "200": {$ref: "#/components/responses/RecipeList"}
-        "401": {$ref: "#/components/responses/Error"}
-        default: {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+        default: {$ref: "#/components/responses/InternalServerError"}
     post:
       summary: Save a user recipe or reviewed AI draft
       operationId: createStoredRecipe
@@ -166,12 +215,13 @@ paths:
       responses:
         "200": {$ref: "#/components/responses/RecipeSaved"}
         "201": {$ref: "#/components/responses/RecipeSaved"}
-        "400": {$ref: "#/components/responses/Error"}
-        "401": {$ref: "#/components/responses/Error"}
-        "409": {$ref: "#/components/responses/Error"}
-        "422": {$ref: "#/components/responses/Error"}
-        "503": {$ref: "#/components/responses/Error"}
-        default: {$ref: "#/components/responses/Error"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableRecipe"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+        default: {$ref: "#/components/responses/InternalServerError"}
 
   /recipes/{id}:
     parameters:
@@ -179,6 +229,8 @@ paths:
         in: path
         required: true
         schema: {type: integer, minimum: 1}
+        example:
+          1
     get:
       summary: Get a saved recipe
       operationId: getStoredRecipe
@@ -188,10 +240,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/RecipeResult"}
-        "400": {$ref: "#/components/responses/Error"}
-        "401": {$ref: "#/components/responses/Error"}
-        "404": {$ref: "#/components/responses/Error"}
-        default: {$ref: "#/components/responses/Error"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+        default: {$ref: "#/components/responses/InternalServerError"}
     put:
       summary: Replace an editable saved recipe
       operationId: replaceStoredRecipe
@@ -207,25 +260,27 @@ paths:
             schema: {$ref: "#/components/schemas/RecipeWrite"}
       responses:
         "200": {$ref: "#/components/responses/RecipeSaved"}
-        "400": {$ref: "#/components/responses/Error"}
-        "401": {$ref: "#/components/responses/Error"}
-        "403": {$ref: "#/components/responses/Error"}
-        "404": {$ref: "#/components/responses/Error"}
-        "409": {$ref: "#/components/responses/Error"}
-        "422": {$ref: "#/components/responses/Error"}
-        "503": {$ref: "#/components/responses/Error"}
-        default: {$ref: "#/components/responses/Error"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableRecipe"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+        default: {$ref: "#/components/responses/InternalServerError"}
     delete:
       summary: Delete a saved user or AI recipe
       operationId: deleteStoredRecipe
       description: Deletes recipe associations as well. Starter recipes are protected.
       responses:
         "204": {description: Recipe deleted. No response body.}
-        "400": {$ref: "#/components/responses/Error"}
-        "401": {$ref: "#/components/responses/Error"}
-        "403": {$ref: "#/components/responses/Error"}
-        "404": {$ref: "#/components/responses/Error"}
-        default: {$ref: "#/components/responses/Error"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+        default: {$ref: "#/components/responses/InternalServerError"}
 
 components:
   securitySchemes:
@@ -236,15 +291,71 @@ components:
       description: Must match SERVICE_API_KEY configured for this service.
 
   responses:
-    Error:
+    BadRequest:
       description: |
-        400 malformed input; 401 missing or invalid internal key;
-        403 protected starter recipe; 404 recipe not found;
-        409 duplicate name; 422 failed recipe rules or incomplete AI nutrition;
-        503 nutrition dependency unavailable; 500 unexpected server error.
+        The request contains invalid data.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error: The request body is not valid JSON.
+
+    Unauthorized:
+      description: "The x-api-key header is missing or does not match SERVICE_API_KEY."
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
+          example: {"error":"Missing or invalid API key."}
+
+    Forbidden:
+      description: "Starter recipes are protected from edits and deletion."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          examples:
+            editProtected: {value: {"error":"Recipe '1' is a starter recipe and cannot be edited."}}
+            deleteProtected: {value: {"error":"Recipe '1' is a starter recipe and can't be deleted."}}
+
+    NotFound:
+      description: "The requested resource could not be found."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {"error":"Recipe '999999' was not found."}
+
+    Conflict:
+      description: "Another recipe already uses the requested name."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {"error":"A recipe named 'Swagger Chicken and Rice' already exists."}
+
+    UnprocessableRecipe:
+      description: "The recipe fails validation rules or an AI recipe has incomplete nutrition."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          examples:
+            recipeRules: {value: {"error":"The recipe breaks the FoodForge recipe rules.","problems":["name: must be 1-100 characters."]}}
+            incompleteNutrition: {value: {"error":"No nutrition data for Nuts, so this AI recipe can't be saved. Remove or replace those ingredients and try again.","missing":["Nuts"]}}
+
+    ServiceUnavailable:
+      description: "Nutrition data is unavailable; the recipe was not saved."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {"error":"Nutrition data is unavailable right now, so the recipe was not saved. Please try again."}
+
+    InternalServerError:
+      description: "An unexpected server error occurred."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          examples:
+            unexpectedError: {value: {"error":"Something went wrong in the recipe service."}}
+            searchFailed: {value: {"error":"Failed to search for recipes"}}
+            saveFailed: {value: {"error":"Failed to save the recipe."}}
+
     RecipeList:
       description: Saved or matching recipes. The array may be empty.
       content:
@@ -254,6 +365,40 @@ components:
             required: [recipes]
             properties:
               recipes: {type: array, items: {$ref: "#/components/schemas/Recipe"}}
+          examples:
+            recipesFound:
+              summary: A stored recipe
+              value:
+                recipes:
+                  - recipeID: 1
+                    name: Chicken Fried Rice
+                    description: Quick weeknight fried rice with chicken, egg, and vegetables.
+                    instructions: |-
+                      1. Cook rice ahead of time and let it cool (day-old rice works best).
+                      2. Dice chicken and stir-fry in oil until cooked through; set aside.
+                      3. Scramble the eggs in the same pan; set aside.
+                      4. Stir-fry diced carrot and corn for 2-3 minutes.
+                      5. Add rice, chicken, egg, and soy sauce; toss over high heat for 3 minutes.
+                    calories: 520
+                    protein: 38
+                    fat: 14
+                    carbs: 60
+                    servings: 1
+                    servingSizeGrams: 600
+                    source: seed
+                    cuisine: Chinese
+                    ingredients:
+                      - { name: Eggs, quantity: 2, unit: whole, lookup: null }
+                      - { name: Chicken, quantity: 150, unit: g, lookup: null }
+                      - { name: Corn, quantity: 0.5, unit: cup, lookup: null }
+                      - { name: Carrot, quantity: 1, unit: medium, lookup: null }
+                      - { name: Rice, quantity: 1, unit: cup cooked, lookup: null }
+                      - { name: Soy Sauce, quantity: 2, unit: tbsp, lookup: null }
+                      - { name: Oil, quantity: 1, unit: tbsp, lookup: null }
+                    diets: []
+                    flavors: [ Savory, Umami ]
+            noMatches: { summary: An empty result set, value: { recipes: [] } }
+
     RecipeSaved:
       description: Recipe saved, updated, or returned because it was already saved.
       content:
@@ -266,6 +411,39 @@ components:
                 properties:
                   nutritionComplete: {type: boolean}
                   alreadySaved: {type: boolean}
+          examples:
+            created:
+              summary: Reviewed AI recipe created (POST 201)
+              value:
+                recipe: &a1
+                  recipeID: 28
+                  name: Blueberry Egg Flip
+                  description: A quick, sweet‑savory omelette bursting with fresh blueberries.
+                  instructions: 1. Beat the eggs lightly with a pinch of salt and pepper. 2. Heat the olive oil in a non‑stick skillet over medium heat. 3. Pour the eggs into the skillet and let them set for a few seconds. 4. Scatter the blueberries over the eggs. 5. When the edges firm, fold the omelette in half and cook for another minute. 6. Transfer to a plate and drizzle with honey for a sweet finish.
+                  calories: 278
+                  protein: 13.1
+                  fat: 19.7
+                  carbs: 12.8
+                  servings: 1
+                  servingSizeGrams: 168
+                  source: ai
+                  cuisine: American
+                  ingredients:
+                    - { name: Eggs, quantity: 100, unit: g, lookup: null }
+                    - { name: Blueberries, quantity: 50, unit: g, lookup: null }
+                    - { name: Olive Oil, quantity: 10, unit: g, lookup: null }
+                    - { name: Salt, quantity: 2, unit: g, lookup: null }
+                    - { name: Black Pepper, quantity: 1, unit: g, lookup: null }
+                    - { name: Honey, quantity: 5, unit: g, lookup: null }
+                  diets: [ Vegetarian, Gluten-Free ]
+                  flavors: [ Savory, Sweet ]
+                nutritionComplete: true
+                alreadySaved: false
+            alreadySaved:
+              summary: Existing identical AI recipe returned (POST 200)
+              value: { recipe: *a1, nutritionComplete: true, alreadySaved: true }
+            updated: { summary: Saved recipe updated (PUT 200), value: { recipe: *a1, nutritionComplete: true } }
+
     AiSaved:
       description: AI recipe inserted (201) or existing identical recipe returned (200).
       content:
@@ -278,6 +456,34 @@ components:
                 properties:
                   saved: {type: boolean}
                   duplicate: {type: boolean}
+          examples:
+            created:
+              summary: New AI recipe saved (201)
+              value:
+                recipe: &a1
+                  recipeID: 28
+                  name: Blueberry Egg Flip
+                  description: A quick, sweet‑savory omelette bursting with fresh blueberries.
+                  instructions: 1. Beat the eggs lightly with a pinch of salt and pepper. 2. Heat the olive oil in a non‑stick skillet over medium heat. 3. Pour the eggs into the skillet and let them set for a few seconds. 4. Scatter the blueberries over the eggs. 5. When the edges firm, fold the omelette in half and cook for another minute. 6. Transfer to a plate and drizzle with honey for a sweet finish.
+                  calories: 278
+                  protein: 13.1
+                  fat: 19.7
+                  carbs: 12.8
+                  servings: 1
+                  servingSizeGrams: 168
+                  source: ai
+                  cuisine: American
+                  ingredients:
+                    - { name: Eggs, quantity: 100, unit: g, lookup: null }
+                    - { name: Blueberries, quantity: 50, unit: g, lookup: null }
+                    - { name: Olive Oil, quantity: 10, unit: g, lookup: null }
+                    - { name: Salt, quantity: 2, unit: g, lookup: null }
+                    - { name: Black Pepper, quantity: 1, unit: g, lookup: null }
+                    - { name: Honey, quantity: 5, unit: g, lookup: null }
+                  diets: [ Vegetarian, Gluten-Free ]
+                  flavors: [ Savory, Sweet ]
+                saved: true
+            duplicate: { summary: Identical recipe already exists (200), value: { recipe: *a1, saved: false, duplicate: true } }
 
   schemas:
     StringList:
@@ -307,6 +513,23 @@ components:
               items: {type: array, items: {$ref: "#/components/schemas/Option"}}
         macros: {type: array, items: {$ref: "#/components/schemas/OptionGroup"}}
         foodPref: {type: array, items: {$ref: "#/components/schemas/OptionGroup"}}
+      example:
+        ingredients:
+          - name: Protein
+            description: Meat, Beans, Nuts
+            items:
+              - { name: Eggs, img: /images/egg.webp }
+              - { name: Tuna, img: /images/tuna.webp }
+        macros:
+          - { name: Calories, toggles: [ { name: Low, description: <400, img: /images/calories_low.webp } ] }
+          - { name: Protein, toggles: [ { name: Low, description: <20g, img: /images/protein_low.webp } ] }
+          - { name: Fat, toggles: [ { name: Low, description: <25% of cal, img: /images/fat_low.webp } ] }
+          - { name: Carbohydrates, toggles: [ { name: No Carb, description: <5g, img: /images/carb_no.webp } ] }
+        foodPref:
+          - { name: Cuisine, toggles: [ { name: Italian, img: /images/italian.webp } ] }
+          - { name: Diet, toggles: [ { name: Vegetarian, img: /images/vegetarian.webp } ] }
+          - { name: Flavor Profile, toggles: [ { name: Mild, img: /images/mild.webp } ] }
+      description: "The example shows representative entries. The endpoint returns the full configured catalog."
 
     Option:
       type: object
@@ -330,6 +553,13 @@ components:
           type: object
           additionalProperties: {$ref: "#/components/schemas/StringList"}
         minSelectedUsed: {type: integer, const: 2}
+      example:
+        staples: [ Oil, Olive Oil, Salt, Black Pepper, Ginger, Sugar, Brown Sugar, Honey, Cornstarch, Mayonnaise, Peanut Butter, Lemon Juice, Chili Powder, Chili Flakes, Cumin, Paprika, Oregano, Italian Seasoning, Curry Powder, Garam Masala, Water ]
+        dietExclusions:
+          Vegetarian: [ Tuna, Hamburger, Chicken, Beef, Fish, Pork, Broth ]
+          Vegan: [ Eggs, Tuna, Hamburger, Chicken, Beef, Fish, Pork, Milk, Yogurt, Cheese, Cottage Cheese, Butter, Cream, Broth, Honey, Mayonnaise ]
+          Gluten-Free: [ Tortillas, Cereal, Pasta, Bread, Crackers, Oats, Soy Sauce ]
+        minSelectedUsed: 2
 
     FoodPreferences:
       type: object
@@ -376,6 +606,7 @@ components:
 
     RecipeDraft:
       type: object
+      additionalProperties: true
       required: [name, instructions, cuisine, ingredients]
       description: |
         Catalog ingredients must have distinct names and include a non-staple.
@@ -407,6 +638,7 @@ components:
               type: array
               items:
                 type: object
+                additionalProperties: true
                 required: [name, quantity, unit]
                 properties:
                   quantity: {type: number, exclusiveMinimum: 0}
@@ -414,6 +646,15 @@ components:
                     type: string
                     pattern: '^\s*([gG]|[mM][lL])\s*$'
                     description: g or ml, checked case-insensitively.
+      example:
+        name: Swagger Chicken and Rice
+        description: A simple chicken and rice dish
+        instructions: Cook the chicken and rice, then combine and serve
+        cuisine: American
+        servings: 2
+        ingredients: [
+          { name: Chicken, quantity: 300, unit: g, lookup: chicken breast },
+          { name: Rice, quantity: 150, unit: g, lookup: white rice } ]
 
     DraftCheckRequest:
       type: object
@@ -426,6 +667,17 @@ components:
           properties:
             ingredients: {$ref: "#/components/schemas/StringList"}
             foodPref: {$ref: "#/components/schemas/FoodPreferences"}
+      example:
+        recipe:
+          name: Swagger Chicken and Rice
+          description: A simple chicken and rice dish
+          instructions: Cook the chicken and rice, then combine and serve
+          cuisine: American
+          servings: 2
+          ingredients:
+            - { name: Chicken, quantity: 300, unit: g, lookup: chicken breast }
+            - { name: Rice, quantity: 150, unit: g, lookup: white rice }
+        selections: { ingredients: [ Chicken, Rice ], foodPref: { Cuisine: [], Diet: [], Flavor Profile: [] } }
 
     NutritionValues:
       type: object
@@ -456,9 +708,102 @@ components:
             flavors: {$ref: "#/components/schemas/StringList"}
             matchedCount: {type: integer}
             totalCount: {type: integer}
+      example:
+        {
+          "recipeID": 1,
+          "name": "Chicken Fried Rice",
+          "description": "Quick weeknight fried rice with chicken, egg, and vegetables.",
+          "instructions": "1. Cook rice ahead of time and let it cool (day-old rice works best).\n2. Dice chicken and stir-fry in oil until cooked through; set aside.\n3. Scramble the eggs in the same pan; set aside.\n4. Stir-fry diced carrot and corn for 2-3 minutes.\n5. Add rice, chicken, egg, and soy sauce; toss over high heat for 3 minutes.",
+          "calories": 520,
+          "protein": 38,
+          "fat": 14,
+          "carbs": 60,
+          "servings": 1,
+          "servingSizeGrams": 600,
+          "source": "seed",
+          "cuisine": "Chinese",
+          "ingredients": [
+            {
+              "name": "Eggs",
+              "quantity": 2,
+              "unit": "whole",
+              "lookup": null
+            },
+            {
+              "name": "Chicken",
+              "quantity": 150,
+              "unit": "g",
+              "lookup": null
+            },
+            {
+              "name": "Corn",
+              "quantity": 0.5,
+              "unit": "cup",
+              "lookup": null
+            },
+            {
+              "name": "Carrot",
+              "quantity": 1,
+              "unit": "medium",
+              "lookup": null
+            },
+            {
+              "name": "Rice",
+              "quantity": 1,
+              "unit": "cup cooked",
+              "lookup": null
+            },
+            {
+              "name": "Soy Sauce",
+              "quantity": 2,
+              "unit": "tbsp",
+              "lookup": null
+            },
+            {
+              "name": "Oil",
+              "quantity": 1,
+              "unit": "tbsp",
+              "lookup": null
+            }
+          ],
+          "diets": [ ],
+          "flavors": [
+            "Savory",
+            "Umami"
+          ]
+        }
 
     RecipeResult:
       type: object
       required: [recipe]
       properties:
         recipe: {$ref: "#/components/schemas/Recipe"}
+      example:
+        recipe:
+          recipeID: 1
+          name: Chicken Fried Rice
+          description: Quick weeknight fried rice with chicken, egg, and vegetables.
+          instructions: |-
+            1. Cook rice ahead of time and let it cool (day-old rice works best).
+            2. Dice chicken and stir-fry in oil until cooked through; set aside.
+            3. Scramble the eggs in the same pan; set aside.
+            4. Stir-fry diced carrot and corn for 2-3 minutes.
+            5. Add rice, chicken, egg, and soy sauce; toss over high heat for 3 minutes.
+          calories: 520
+          protein: 38
+          fat: 14
+          carbs: 60
+          servings: 1
+          servingSizeGrams: 600
+          source: seed
+          cuisine: Chinese
+          ingredients:
+            - { name: Eggs, quantity: 2, unit: whole, lookup: null }
+            - { name: Chicken, quantity: 150, unit: g, lookup: null }
+            - { name: Corn, quantity: 0.5, unit: cup, lookup: null }
+            - { name: Carrot, quantity: 1, unit: medium, lookup: null }
+            - { name: Rice, quantity: 1, unit: cup cooked, lookup: null }
+            - { name: Soy Sauce, quantity: 2, unit: tbsp, lookup: null }
+            - { name: Oil, quantity: 1, unit: tbsp, lookup: null }
+          diets: []
+          flavors: [ Savory, Umami ]

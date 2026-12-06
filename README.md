@@ -331,7 +331,7 @@ except where noted. Test recipe body (used in 1 and 3):
 | Member | Owned | Contributions |
 |---|---|---|
 | Abby | Recipe service data, CRUD and nutrition | Recipe CRUD routes (list, view, create, edit, delete) with validation and consistent errors (400/403/404/409/503); transactional create/update in `db/save.js`; server-side nutrition per serving from the nutrition service (service-to-service call); database migration for user recipes; OpenAPI specs and Swagger UI for the nutrition and AI agent services; `lint:api` for all four specs; README and test results |
-| Henry | Frontend | TODO |
+| Henry | React frontend and frontend integration; project leadership and Scrum facilitation | React refactor and responsive UI; ingredient, macro and food-preference selection; stored and AI recipe results; editable draft review and Recipe Library CRUD screens; shared API client, loading/error/empty states, retry and duplicate-click handling; manual CRUD and service-recovery testing; WebP image optimization; JSON error handling in the AI and nutrition services; gateway and recipe-service OpenAPI/Swagger setup, followed by request/response examples and error documentation across all four APIs; branch integration, project coordination and design documents |
 | Nic | Gateway, nutrition service, AI agent | TODO |
 
 ### AI Assistance
@@ -350,7 +350,17 @@ reviewed it, and what you implemented and tested yourselves -->
   `listRecipes`, the nutrition calculation loop, and parts of the nutrition and AI agent OpenAPI specs and Swagger
   setup. I tested every status code with curl and Swagger.
 
-**Henry:** TODO
+**Henry**
+- **Tool:** OpenAI Codex (ChatGPT).
+- **Helped with:** learning React and Express patterns, planning the frontend refactor, explaining syntax and errors,
+  providing requested code examples, preparing image assets and WebP conversions, reviewing changes and merges,
+  and checking the assignment rubric.
+- **Significant AI-assisted work:** shared API/error-handling patterns, recipe-generation state and form examples,
+  OpenAPI specification templates, and the final batch of reusable error responses and request/success examples.
+- **Implemented and tested myself:** assembled and adapted the React components, routing, styling, selection state,
+  frontend-to-gateway requests, and recipe review/save/edit/delete workflows. I reviewed and adapted AI suggestions,
+  tested the UI and CRUD flows, and checked loading, duplicate-click prevention, validation errors and recovery with
+  services stopped and restarted. I also handled project coordination, Scrum facilitation and the design documents.
 
 **Nic:** TODO
 
