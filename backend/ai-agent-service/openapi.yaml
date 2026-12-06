@@ -39,6 +39,9 @@ paths:
                   status: {type: string, const: ok}
                   service: {type: string, const: ai-agent-service}
                   mode: {type: string, enum: [mock, live]}
+              example:
+                { status: ok, service: ai-agent-service, mode: mock }
+        "500": {$ref: "#/components/responses/InternalServerError"}
 
   /test-ai:
     get:
@@ -56,10 +59,13 @@ paths:
                 properties:
                   reply: {type: string}
                   mock: {type: boolean, description: Present (true) only in mock mode.}
-        "401": {$ref: "#/components/responses/Error"}
-        "429": {$ref: "#/components/responses/Error"}
-        "503": {$ref: "#/components/responses/Error"}
-        default: {$ref: "#/components/responses/Error"}
+              example:
+                { reply: "Mock mode: try a spinach omelette. Whisk the eggs, wilt the spinach in a pan, then cook them together.", mock: true }
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+        default: {$ref: "#/components/responses/InternalServerError"}
 
   /assistant/recipe:
     post:
@@ -75,6 +81,16 @@ paths:
         content:
           application/json:
             schema: {$ref: "#/components/schemas/AssistantRequest"}
+            examples:
+              documentedRecipe:
+                summary: Selections corresponding to the illustrative response; generated output varies.
+                value: { ingredients: [ Eggs, Blueberries ], macros: {}, foodPref: { Cuisine: [ American ], Diet: [], Flavor Profile: [] } }
+              alternateRequest:
+                summary: Another supported request
+                value:
+                  ingredients: [ Chicken, Rice, Garlic ]
+                  macros: { Protein: High }
+                  foodPref: { Cuisine: [ Chinese ], Diet: [], Flavor Profile: [ Savory ] }
       responses:
         "200":
           description: The generated draft and how it was made.
@@ -82,14 +98,15 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/AssistantResult"}
 
-        "400": {$ref: "#/components/responses/Error"}
-        "401": {$ref: "#/components/responses/Error"}
-        "422": {$ref: "#/components/responses/Error"}
-        "429": {$ref: "#/components/responses/Error"}
-        "502": {$ref: "#/components/responses/Error"}
-        "503": {$ref: "#/components/responses/Error"}
-        "504": {$ref: "#/components/responses/Error"}
-        default: {$ref: "#/components/responses/Error"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "422": {$ref: "#/components/responses/UnprocessableRecipe"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "502": {$ref: "#/components/responses/BadGateway"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+        "504": {$ref: "#/components/responses/GatewayTimeout"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+        default: {$ref: "#/components/responses/InternalServerError"}
 
 components:
   securitySchemes:
@@ -100,15 +117,63 @@ components:
       description: Must match SERVICE_API_KEY configured for this service.
 
   responses:
-    Error:
-      description: |
-        400 invalid request or unknown selections; 401 missing or invalid internal key;
-        422 not enough selected ingredients fit the selected diets;
-        429 AI provider busy; 502 the AI could not produce a valid recipe;
-        503 AI provider or a downstream service unavailable; 504 the run took too long.
+    BadRequest:
+      description: "The request contains invalid data."
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
+          example: {"error":"The request body is not valid JSON."}
+
+    Unauthorized:
+      description: "The x-api-key header is missing or does not match SERVICE_API_KEY."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {"error":"Missing or invalid API key."}
+
+    UnprocessableRecipe:
+      description: "Too few selected ingredients satisfy the required diets."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {"error":"Not enough of your ingredients fit your diet (Chicken is not Vegan; Beef is not Vegan). Choose at least 2 ingredients that do, or change your diet preferences."}
+
+    RateLimited:
+      description: "An external provider is rate-limiting requests. Wait before retrying."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          examples:
+            generationBusy: {value: {"error":"The assistant is busy right now. Please try again in a minute."}}
+            providerCheckBusy: {value: {"error":"The assistant is temporarily unavailable. Please try again later."}}
+
+    BadGateway:
+      description: "The assistant could not produce a recipe that passed validation."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {"error":"The assistant could not produce a valid recipe. Please try again."}
+
+    ServiceUnavailable:
+      description: "The AI provider or a required downstream service is unavailable."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {"error":"The assistant is temporarily unavailable. Please try again later."}
+
+    GatewayTimeout:
+      description: "The assistant exceeded its request deadline."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {"error":"The assistant took too long. Please try again."}
+
+    InternalServerError:
+      description: "An unexpected server error occurred."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {"error":"Something went wrong in the AI Agent service."}
 
   schemas:
     StringList:
@@ -224,3 +289,32 @@ components:
         saved: {type: boolean, const: false, description: Drafts are never saved by this route.}
         aiGenerated: {type: boolean, const: true}
         mock: {type: boolean, description: Present (true) only in mock mode.}
+      example:
+        recipe:
+          name: Blueberry Egg Flip
+          description: A quick, sweet‑savory omelette bursting with fresh blueberries.
+          instructions: 1. Beat the eggs lightly with a pinch of salt and pepper. 2. Heat the olive oil in a non‑stick skillet over medium heat. 3. Pour the eggs into the skillet and let them set for a few seconds. 4. Scatter the blueberries over the eggs. 5. When the edges firm, fold the omelette in half and cook for another minute. 6. Transfer to a plate and drizzle with honey for a sweet finish.
+          cuisine: American
+          diets: [ Vegetarian, Gluten-Free ]
+          flavors: [ Savory, Sweet ]
+          servings: 1
+          servingSizeGrams: 168
+          ingredients:
+            - { name: Eggs, quantity: 100, unit: g, lookup: egg }
+            - { name: Blueberries, quantity: 50, unit: g, lookup: blueberries }
+            - { name: Olive Oil, quantity: 10, unit: g, lookup: olive oil }
+            - { name: Salt, quantity: 2, unit: g, lookup: salt }
+            - { name: Black Pepper, quantity: 1, unit: g, lookup: black pepper }
+            - { name: Honey, quantity: 5, unit: g, lookup: honey }
+          calories: 278
+          protein: 13.1
+          fat: 19.7
+          carbs: 12.8
+        nutritionComplete: true
+        toolsUsed:
+          - { tool: searchRecipes, args: { ingredients: [ Eggs, Blueberries ] } }
+          - { tool: getIngredientNutrition, args: { ingredients: [ egg, blueberries, olive oil, salt, black pepper, honey ] } }
+        targetsMet: true
+        targetMisses: []
+        saved: false
+        aiGenerated: true

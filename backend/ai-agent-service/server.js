@@ -167,6 +167,16 @@ app.use(function (req, res) {
     res.status(404).json({ error: "Endpoint not found." });
 });
 
+//one consistent error shape everywhere
+//some errors were Express's HTML page when testing, need it to be a standard {error} shape
+app.use(function (err, req, res, next) {
+    if (err.type === "entity.parse.failed") {
+        return res.status(400).json({ error: "The request body is not valid JSON." });
+    }
+    console.error(err);
+    res.status(500).json({ error: "Something went wrong in the AI Agent service." });
+});
+
 //only listen when run directly (npm start); the tests import `app` and listen on their own port
 if (require.main === module) {
     app.listen(PORT, function () {
