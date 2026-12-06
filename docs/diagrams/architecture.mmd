@@ -1,0 +1,22 @@
+flowchart TB
+    user(["User's browser"])
+    react["React frontend<br/>Vite · port 5173"]
+    gw["API Gateway · port 3000<br/>public /api/... routes · /api/health · Swagger /docs"]
+    recipe["Recipe service · port 4001<br/>recipes, options, rules, CRUD"]
+    nutrition["Nutrition service · port 4003<br/>nutrition per 100 g · 1-hour cache"]
+    ai["AI agent service · port 4004<br/>Groq tool calling · AI_MODE=mock/live"]
+    db[("SQLite<br/>foodforge.db")]
+    usda{{"USDA FoodData Central<br/>(external API)"}}
+    groq{{"Groq API<br/>(LLM)"}}
+
+    user --> react
+    react -->|"HTTP/JSON, gateway only"| gw
+    gw -->|"x-api-key"| recipe
+    gw -->|"x-api-key"| nutrition
+    gw -->|"x-api-key"| ai
+    recipe --- db
+    recipe -->|"x-api-key: nutrition for created/edited recipes"| nutrition
+    nutrition -->|"api_key"| usda
+    ai -->|"x-api-key: options, rules, searchRecipes, validate"| recipe
+    ai -->|"x-api-key: getIngredientNutrition"| nutrition
+    ai -->|"GROQ_API_KEY (live mode only)"| groq

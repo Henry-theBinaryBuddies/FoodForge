@@ -1,0 +1,37 @@
+sequenceDiagram
+    actor User
+    participant React
+    participant Gateway as API Gateway
+    participant AI as AI agent service
+    participant Groq
+    participant Recipe as Recipe service
+    participant Nutrition as Nutrition service
+    participant USDA as USDA FoodData Central
+
+    User->>React: picks ingredients and preferences, clicks Generate
+    React->>Gateway: POST /api/assistant/recipe
+    Gateway->>AI: POST /assistant/recipe (x-api-key)
+    AI->>Recipe: GET /options and /rules (allowed values, diet rules)
+    Recipe-->>AI: options and rules
+    Note over AI: checks selections and diets before any AI call (400 / 422)
+    AI->>Groq: goal + tool definitions
+    Groq-->>AI: call searchRecipes(ingredients)
+    AI->>Recipe: POST /recipe/search
+    Recipe-->>AI: matching recipes
+    AI->>Groq: tool result
+    Groq-->>AI: call getIngredientNutrition(ingredients)
+    AI->>Nutrition: GET /nutrition?ingredient=...
+    Nutrition->>USDA: food search
+    USDA-->>Nutrition: foods
+    Nutrition-->>AI: values per 100 g
+    AI->>Groq: tool result
+    Groq-->>AI: final recipe as JSON
+    Note over AI: validates the JSON (zod), max 5 rounds
+    AI->>Recipe: POST /recipe/validate (diet and ingredient rules)
+    Recipe-->>AI: ok, or problems sent back to Groq to fix
+    AI->>Nutrition: nutrition for each ingredient
+    Nutrition-->>AI: values per 100 g
+    Note over AI: nutrition per serving, checks macro targets
+    AI-->>Gateway: 200 recipe draft + toolsUsed, aiGenerated: true, saved: false
+    Gateway-->>React: same response
+    React-->>User: recipe card, "How this answer was produced", Save button
