@@ -60,7 +60,7 @@ Users can save, edit and delete their own recipes in the Recipe Library.
 
 ### Diagrams
 
-Made with Mermaid. The source is in `docs/diagrams/*.mmd` (edit it at https://mermaid.live and export a new PNG).
+Made with Mermaid. The source is in `docs/diagrams/*.mmd` 
 
 **Microservices architecture**
 
