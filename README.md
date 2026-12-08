@@ -1,9 +1,9 @@
 # FoodForge
 
-<!-- TODO (team): logo image, e.g. ![FoodForge logo](docs/diagrams/logo.png) -->
+<img src="frontend/public/images/logo.webp" alt="FoodForge logo" width="200">
 
-**Group:** Hungry, Hungry Hippos. · **Group number:** 1
-**Members:** Abby Hinds · Henry Rudolph · Nic Ferencko
+**Group:** Hungry, Hungry Hippos · **Group number:** 1 <br>
+**Members:** Abby Hinds · Henry Rudolph · Nic Ferencko <br>
 **Demo video:** `docs/TODO-groupname_demo.mp4` · **Slides:** `docs/TODO-groupname_slides.pdf`
 
 ## 1. Overview
@@ -38,9 +38,9 @@ Users can save, edit and delete their own recipes in the Recipe Library.
 
 | Feedback | How we addressed it |
 |---|---|
-| Name the AI provider; validation and retries depend on its output format | We use Groq (`groq-sdk`, model in `GROQ_MODEL`). The final answer is JSON, validated with zod and the recipe rules; problems are sent back to the model to fix (up to 5 rounds) |
+| Name the AI provider; validation and retries depend on its output format | We use Groq (`groq-sdk`, model in `GROQ_MODEL`). The final answer is JSON, validated with zod and the recipe rules; problems are sent back to the model to fix (up to 3 attempts at the final recipe; at most 5 tool-calling rounds) |
 | Plan the AI fallback as tool calls into the recipe data | The AI agent has two tools: `searchRecipes` (recipe service) and `getIngredientNutrition` (nutrition service), both called through their APIs with `x-api-key` |
-| Use one endpoint naming scheme (`/api/recipe` vs `/api/recipes`) | Saved recipes use the plural resource `/api/recipes` and `/api/recipes/:id` for all CRUD. TODO (team): `/api/recipe/search` is still singular |
+| Use one endpoint naming scheme (`/api/recipe` vs `/api/recipes`) | Saved recipes use the plural resource `/api/recipes` and `/api/recipes/:id` for all CRUD. Search stays `POST /api/recipe/search` because it is an action that takes the user's selections in the body, not a stored resource; it does not create anything |
 | Have the backend own its data instead of reading `frontend/src/data/data.json` | `data.json` was removed. All options and recipes live in the recipe service's SQLite database (seeded from `backend/recipe-service/db/catalog.js` and `recipes.js`), and React gets them from `GET /api/options` |
 | Compress the food images or leave them out of the zip (136 MB) | Images were converted to WebP: `frontend/public/images` is now 2.8 MB. The ZIP excludes `node_modules/` and build folders (`dist/`) |
 | Instructor: automatically saving AI recipes does not count as Create; users should review a generated recipe before it is saved | The AI agent no longer saves anything. The user reviews and edits the draft, and Save sends `POST /api/recipes` (201). The Recipe Library adds view, edit (PUT) and delete (with confirmation) |
@@ -49,8 +49,6 @@ Users can save, edit and delete their own recipes in the Recipe Library.
 ## 2. Architecture
 
 ### Service catalog
-
-<!-- TODO (team): confirm the owners -->
 
 | Service | Port | Responsibility | Data it owns | Calls | Owner |
 |---|---|---|---|---|---|
@@ -289,10 +287,15 @@ Groq key. It still calls the real recipe and nutrition services and returns a sc
 | Recipe / Nutrition / AI services | ports 4001 / 4003 / 4004 |
 
 **How to test the main features**
-<!-- TODO (team): check these steps match the UI -->
-1. On the home page, pick at least two ingredients, optional goals and preferences, and continue.
-2. The Recipes page shows matching recipes. Generate an AI recipe, open "How this answer was produced", and save it.
-3. In the Recipe Library, create a recipe, open it, edit it, and delete it.
+1. On the Home page, pick at least two ingredients and click **Next: Macros**. Set optional macro goals, click
+   **Next: Food Preferences**, pick optional cuisines, diets and flavors, and click **Next: Find Recipes**.
+2. The Recipes page shows matching recipes; use the arrows to browse them. After the last one, click
+   **Generate AI Recipe**, open **How this recipe was produced** to see the tools the agent used, then click
+   **Review and Save**.
+3. On the **Review Recipe Draft** page, edit a field (for example servings) and click **Save Recipe** (Create).
+   Click **View Saved Recipe** to open it (Read), then **Edit Recipe** and **Save Changes** (Update), and finally
+   **Delete Recipe** and confirm (Delete). The **Recipes** link in the header opens the Recipe Library with all
+   saved recipes; starter recipes are read-only.
 4. Stop one service (e.g. the AI service) and check that the rest of the app still works and `/api/health` shows it down.
 
 ## 7. Testing
@@ -323,27 +326,23 @@ except where noted. Test recipe body (used in 1 and 3):
 
 ### Contributions and service ownership
 
-<!-- TODO (each member): 3-5 bullets of what you built -->
-
 | Member | Owned | Contributions |
 |---|---|---|
-| Abby | Recipe service data, CRUD and nutrition | Recipe CRUD routes (list, view, create, edit, delete) with validation and consistent errors (400/403/404/409/503); transactional create/update in `db/save.js`; server-side nutrition per serving from the nutrition service (service-to-service call); database migration for user recipes; OpenAPI specs and Swagger UI for the nutrition and AI agent services; `lint:api` for all four specs; README and test results |
+| Abby | Recipe service data, CRUD and nutrition | Database design: the ERD and relational schema, and `db/schema.sql` built from them (tables, keys, and constraints such as case-insensitive names and non-negative macros/calories); recipe CRUD routes (list, view, create, edit, delete) with validation and consistent errors (400/403/404/409/503); transactional create/update in `db/save.js`; server-side nutrition per serving from the nutrition service (service-to-service call); database migration for user recipes; OpenAPI specs and Swagger UI for the nutrition and AI agent services; `lint:api` for all four specs; README and test results |
 | Henry | React frontend and frontend integration; project leadership and Scrum facilitation | React refactor and responsive UI; ingredient, macro and food-preference selection; stored and AI recipe results; editable draft review and Recipe Library CRUD screens; shared API client, loading/error/empty states, retry and duplicate-click handling; manual CRUD and service-recovery testing; WebP image optimization; JSON error handling in the AI and nutrition services; gateway and recipe-service OpenAPI/Swagger setup, followed by request/response examples and error documentation across all four APIs; branch integration, project coordination and design documents |
 | Nic | Gateway, nutrition service, AI agent | API gateway: one public entry point that adds the internal key, forwards the recipe CRUD, search and assistant routes, and returns 502/503/504 when a service is down or slow; nutrition service: USDA FoodData Central lookups for nutrition value of each ingredient with an in-memory cache; AI agent: Groq tool-calling loop (`searchRecipes`, `getIngredientNutrition`) with zod validation, rule checks, and up to 3 correction attempts; guardrails: step and time limits, rate-limit handling, and cancellation when the user leaves the page (frontend to gateway to agent); mock mode (`AI_MODE=mock`) so the project runs without a Groq key; removed automatic saving so drafts are returned for the user to review, and kept saved nutrition matching the draft (`lookup` field); 26 automated tests for the AI service (`npm test`) |
 
 ### AI Assistance
 
-<!-- TODO (each member): tools used (or "None"), what they helped with, significant AI-suggested code and how you
-reviewed it, and what you implemented and tested yourselves -->
-
 **Abby**
 - **Tool:** Claude Code (Anthropic).
 - **Helped with:** planning the CRUD work, scaffolding code and specs for me to complete, explaining errors, reviewing my
   code, running tests, and drafting README sections.
-- **Significant AI-suggested code:** the transaction helpers in `db/save.js`, the database migration in
-  `db/database.js`, and the `nutrition.js` structure. I read and tested each one, and fixed problems we found
-  (for example the migration dropping indexes).
-- **Implemented and tested myself:** the CRUD route handlers in `recipe-service/server.js`, `deleteRecipe` and
+- **Significant AI-suggested code:** turning my ERD and relational schema into the SQL in `db/schema.sql`, the
+  transaction helpers in `db/save.js`, the database migration in `db/database.js`, and the `nutrition.js` structure.
+  I read and tested each one, and fixed problems we found (for example the migration dropping indexes).
+- **Implemented and tested myself:** the database design (the ERD and relational schema, including the keys and
+  constraints such as case-insensitive names and non-negative macros/calories), the CRUD route handlers in `recipe-service/server.js`, `deleteRecipe` and
   `listRecipes`, the nutrition calculation loop, and parts of the nutrition and AI agent OpenAPI specs and Swagger
   setup. I tested every status code with curl and Swagger.
 
@@ -373,20 +372,40 @@ reviewed it, and what you implemented and tested yourselves -->
 
 ### Final Sprint Review (Sprint 3)
 
-<!-- TODO (team): same headings as the sprint reports -->
+TCSS 460 - Project Phase III - Sprint 3 Status Report
 
-- **Team status:** TODO
-- **Sprint goal:** TODO
-- **Service status:** TODO
-- **Summary of progress:** TODO
-- **Backlog status:** TODO
-- **Who did what:** TODO
-- **Risks and challenges:** TODO
-- **Retrospective:** what went well: TODO · what did not: TODO · what we would change: TODO
+- **Group name:** Hungry, Hungry Hippos · **Group number:** 01
+- **Team leader (this sprint):** Nic Ferencko · **Scrum master:** Abby Hinds
+- **Team status:** On Track
+- **Sprint goal:** Finish the rest of the project specifications: full CRUD for saved recipes, an editable review
+  step for AI drafts, API documentation, and testing.
+- **Service status:** All five parts run with `npm start`.
+
+  | Service | Port | Owner | Status |
+  |---|---|---|---|
+  | API Gateway | 3000 | Nic | Working; `/api/health` reports each service and the app keeps working when one is down; OpenAPI complete |
+  | Recipe service | 4001 | Abby | Working; full CRUD with server-side validation and nutrition; OpenAPI complete |
+  | Nutrition service | 4003 | Nic | Working; depends on the external USDA API; OpenAPI complete |
+  | AI agent service | 4004 | Nic | Working live generation and mock mode (`AI_MODE=mock`, no Groq key needed); OpenAPI complete |
+  | Frontend | 5173 | Henry | Working; draft review page and Recipe Library CRUD screens complete |
+- **Summary of progress:** Added Recipe Library CRUD (`GET`, `POST`, `PUT`, `DELETE /api/recipes`) with server-side
+  validation and nutrition calculated by the recipe service. AI drafts are no longer saved automatically; the user
+  reviews and edits them first. Added cancellation, time limits and rate-limit handling to the AI agent, 26
+  automated tests, OpenAPI specs for all four APIs, consistent JSON errors, diagrams and this README.
+- **Backlog status:** All Core features are done. Saved favorites are partially done (no download). Custom
+  ingredient entry, substitutions and automatic scaling were moved to future work.
+- **Who did what:** Abby: recipe CRUD routes, validation, server-side nutrition, database migration, nutrition and
+  AI OpenAPI specs, diagrams and README. Henry: draft review page, Recipe Library screens, frontend error states,
+  gateway and recipe-service OpenAPI specs, merging and CRUD testing. Nic: gateway routes for saved recipes, AI
+  cancellation and time limits, mock mode, save-flow fixes and automated tests (details in the table above).
+- **Risks and challenges:** Groq's free-tier rate limits; noisy USDA search results; changing the database schema
+  after teammates already had data; keeping three branches in sync during heavy parallel work.
+- **Retrospective:** what went well: clear service ownership let us work in parallel, and mock mode and the
+  test table made it easy to check each other's work · what did not: a lot of work landed in the last few
+  days, so we had to cram · what we would change: merge smaller pull requests more often and agree on API
+  contracts (OpenAPI) before writing the code.
 
 ### Challenges and future work
-
-<!-- TODO (team): add your own -->
 
 **Challenges**
 - Groq's free tier allows only a few requests per minute, and one agent run makes several, so we built mock mode,
