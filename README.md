@@ -4,7 +4,7 @@
 
 **Group:** Hungry, Hungry Hippos · **Group number:** 1 <br>
 **Members:** Abby Hinds · Henry Rudolph · Nic Ferencko <br>
-**Demo video:** `docs/TODO-groupname_demo.mp4` · **Slides:** `docs/TODO-groupname_slides.pdf`
+**Demo video:** `hungryhungryhippos_demo.mp4` · **Slides:** `docs/hungryhungryhippos_slides.pdf`
 
 ## 1. Overview
 
