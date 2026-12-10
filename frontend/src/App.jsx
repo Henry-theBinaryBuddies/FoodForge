@@ -23,6 +23,7 @@ function App() {
             <Route path="/library/:id/edit" element={<CreateRecipe />} />
             <Route path="/library/:id" element={<RecipeDetail />} />
         </Routes>
+          <footer className="app-footer">FoodForge · Hungry, Hungry Hippos</footer>
       </>
   );
 }

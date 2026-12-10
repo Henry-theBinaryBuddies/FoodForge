@@ -43,30 +43,6 @@ paths:
                 { status: ok, service: ai-agent-service, mode: mock }
         "500": {$ref: "#/components/responses/InternalServerError"}
 
-  /test-ai:
-    get:
-      summary: Check that the AI provider answers
-      operationId: testAi
-      description: Sends one short prompt to Groq. In mock mode it returns a fixed reply.
-      responses:
-        "200":
-          description: The AI's reply.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [reply]
-                properties:
-                  reply: {type: string}
-                  mock: {type: boolean, description: Present (true) only in mock mode.}
-              example:
-                { reply: "Mock mode: try a spinach omelette. Whisk the eggs, wilt the spinach in a pan, then cook them together.", mock: true }
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "429": {$ref: "#/components/responses/RateLimited"}
-        "503": {$ref: "#/components/responses/ServiceUnavailable"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-        default: {$ref: "#/components/responses/InternalServerError"}
-
   /assistant/recipe:
     post:
       summary: Generate an unsaved AI recipe draft
@@ -194,7 +170,7 @@ components:
         ingredients:
           type: array
           minItems: 1
-          maxItems: 15
+          maxItems: 51
           items: {type: string, maxLength: 50}
         macros:
           type: object

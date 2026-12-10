@@ -182,3 +182,12 @@
     border-right-color: var(--border);
   }
 }
+
+.app-footer {
+  text-align: center;
+  padding: 1rem;
+  background: var(--bg);
+  color: var(--text);
+  border-top: 1px solid var(--border);
+  margin-top: auto;
+}

@@ -4,7 +4,6 @@ const swaggerUi = require("swagger-ui-express");
 const YAML = require("yaml");
 const fs = require("node:fs");
 const path = require("node:path");
-const { askGroq } = require("./ai");
 const { z } = require("zod");
 const { runAgent } = require("./agent");
 const { getAllowedValues } = require("./tools");
@@ -13,7 +12,7 @@ const { isMockMode } = require("./mockGroq");
 
 //GUARDRAIL: input limits, so nobody can send a huge prompt
 const AssistantRequest = z.object({
-    ingredients: z.array(z.string().max(50)).min(1).max(15),
+    ingredients: z.array(z.string().max(50)).min(1).max(51),
     macros: z.record(z.string(), z.string().max(30).nullable()).default({}),
     foodPref: z.record(z.string(), z.array(z.string().max(30)).max(15)).default({}),
 });
@@ -59,20 +58,6 @@ app.use(function (req, res, next) {
         return res.status(401).json({ error: "Missing or invalid API key." });
     }
     next();
-});
-
-//first AI call: proves Groq works from this service
-app.get("/test-ai", async function (req, res) {
-    if (isMockMode()) {
-        return res.json({ reply: "Mock mode: try a spinach omelette. Whisk the eggs, wilt the spinach in a pan, then cook them together.", mock: true });
-    }
-    try {
-        const reply = await askGroq("Suggest one simple dinner using eggs and spinach. Keep it to two sentences.");
-        res.json({ reply });
-    } catch (err) {
-        console.error(err);
-        res.status(err.status === 429 ? 429 : 503).json({ error: "The assistant is temporarily unavailable. Please try again later." });
-    }
 });
 
 //POST /assistant/recipe  body: { ingredients, macros, foodPref } (same as /recipe/search)

@@ -567,7 +567,7 @@ components:
         ingredients:
           type: array
           minItems: 1
-          maxItems: 15
+          maxItems: 51
           items: {type: string, maxLength: 50}
         macros:
           type: object
