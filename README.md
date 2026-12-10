@@ -52,7 +52,7 @@ Users can save, edit and delete their own recipes in the Recipe Library.
 
 | Service | Port | Responsibility | Data it owns | Calls | Owner |
 |---|---|---|---|---|---|
-| React frontend | 5173 | User interface (5 routed views) | None | API Gateway only | Henry |
+| React frontend | 5173 | User interface (6 pages: Home, About, Recipes, Recipe Library, recipe detail, create/edit) | None | API Gateway only | Henry |
 | API Gateway | 3000 | Single public entry point; adds the internal key; `/api/health` | None | All three services | Nic |
 | Recipe service | 4001 | Recipes, options, recipe rules, CRUD | SQLite database (recipes, ingredients, cuisines, diets, flavors) | Nutrition service | Abby |
 | Nutrition service | 4003 | Nutrition per 100 g for an ingredient | In-memory cache only | USDA FoodData Central (external API) | Nic |
@@ -268,8 +268,10 @@ Groq key. It still calls the real recipe and nutrition services and returns a sc
    cp backend/nutrition-service/.env.example backend/nutrition-service/.env
    cp backend/ai-agent-service/.env.example backend/ai-agent-service/.env
    ```
-   The defaults work as they are: `AI_MODE=mock` needs no Groq key, and `USDA_API_KEY=DEMO_KEY` works for light use
-   (a free key from https://fdc.nal.usda.gov/api-key-signup avoids its rate limit).
+   The defaults work as they are: `AI_MODE=mock` needs no Groq key, and `USDA_API_KEY=DEMO_KEY` works for light use.
+   `DEMO_KEY` allows only about 30 lookups an hour, so AI drafts soon show "Partial nutrition"; for a full demo, get a
+   free key (emailed right away) at https://fdc.nal.usda.gov/api-key-signup and put it in
+   `backend/nutrition-service/.env`.
    For the live AI, set `AI_MODE=live` and `GROQ_API_KEY` in `backend/ai-agent-service/.env`.
 3. **Seed the database** (once, before the first start):
    ```
@@ -322,13 +324,19 @@ except where noted. Test recipe body (used in 1 and 3):
 **Automated tests (AI agent service):** `npm test` in `backend/ai-agent-service` runs 26 tests with fake services
 (no Groq key, network or database needed). Result: 26 passed, 0 failed.
 
+**Fresh-clone check (Dec 9):** a teammate cloned `master` into a new folder and followed only section 6
+(`npm run install-all`, copy the `.env` files, `npm run seed`, `npm start`). All five parts started and the app worked
+in mock mode. Two things we hit: `DEMO_KEY` ran out of lookups during testing, so AI drafts showed "Partial nutrition"
+until we used a free USDA key (see section 6); and nutrition said "temporarily unavailable" when a router could not
+resolve `api.nal.usda.gov` (switching the computer's DNS fixed it).
+
 ## 8. Team
 
 ### Contributions and service ownership
 
 | Member | Owned | Contributions |
 |---|---|---|
-| Abby | Recipe service data, CRUD and nutrition | Database design: the ERD and relational schema, and `db/schema.sql` built from them (tables, keys, and constraints such as case-insensitive names and non-negative macros/calories); recipe CRUD routes (list, view, create, edit, delete) with validation and consistent errors (400/403/404/409/503); transactional create/update in `db/save.js`; server-side nutrition per serving from the nutrition service (service-to-service call); database migration for user recipes; OpenAPI specs and Swagger UI for the nutrition and AI agent services; `lint:api` for all four specs; README and test results |
+| Abby | Recipe service data, CRUD and nutrition | Database design: the ERD and relational schema, and `db/schema.sql` built from them (tables, keys, and constraints such as case-insensitive names and non-negative macros/calories); database setup, seed and reset scripts with the 25 starter recipes; recipe data cleanup and moving the data into the backend; AI recipe rules (ingredient/staple enforcement, diet labels, cuisine/flavor/servings checks); recipe CRUD routes (list, view, create, edit, delete) with validation and consistent errors (400/403/404/409/503); transactional create/update in `db/save.js`; server-side nutrition per serving from the nutrition service (service-to-service call); database migration for user recipes; OpenAPI specs and Swagger UI for the nutrition and AI agent services; `lint:api` for all four specs; README, diagrams and test results; fresh-clone check of the setup steps |
 | Henry | React frontend and frontend integration; project leadership and Scrum facilitation | React refactor and responsive UI; ingredient, macro and food-preference selection; stored and AI recipe results; editable draft review and Recipe Library CRUD screens; shared API client, loading/error/empty states, retry and duplicate-click handling; manual CRUD and service-recovery testing; WebP image optimization; JSON error handling in the AI and nutrition services; gateway and recipe-service OpenAPI/Swagger setup, followed by request/response examples and error documentation across all four APIs; branch integration, project coordination and design documents |
 | Nic | Gateway, nutrition service, AI agent | API gateway: one public entry point that adds the internal key, forwards the recipe CRUD, search and assistant routes, and returns 502/503/504 when a service is down or slow; nutrition service: USDA FoodData Central lookups for nutrition value of each ingredient with an in-memory cache; AI agent: Groq tool-calling loop (`searchRecipes`, `getIngredientNutrition`) with zod validation, rule checks, and up to 3 correction attempts; guardrails: step and time limits, rate-limit handling, and cancellation when the user leaves the page (frontend to gateway to agent); mock mode (`AI_MODE=mock`) so the project runs without a Groq key; removed automatic saving so drafts are returned for the user to review, and kept saved nutrition matching the draft (`lookup` field); 26 automated tests for the AI service (`npm test`) |
 
