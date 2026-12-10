@@ -324,11 +324,14 @@ except where noted. Test recipe body (used in 1 and 3):
 **Automated tests (AI agent service):** `npm test` in `backend/ai-agent-service` runs 26 tests with fake services
 (no Groq key, network or database needed). Result: 26 passed, 0 failed.
 
-**Fresh-clone check (Dec 9):** a teammate cloned `master` into a new folder and followed only section 6
+**Fresh-clone check (Dec 9):** Abby cloned `master` into a new folder and followed only section 6
 (`npm run install-all`, copy the `.env` files, `npm run seed`, `npm start`). All five parts started and the app worked
 in mock mode. Two things we hit: `DEMO_KEY` ran out of lookups during testing, so AI drafts showed "Partial nutrition"
 until we used a free USDA key (see section 6); and nutrition said "temporarily unavailable" when a router could not
 resolve `api.nal.usda.gov` (switching the computer's DNS fixed it).
+
+Henry independently repeated the fresh-clone test on December 9 using the README and AI_MODE=mock. 
+Service health, recipe generation, both tool traces, draft review, saving, viewing, editing, and deletion all passed.
 
 ## 8. Team
 
