@@ -5,6 +5,7 @@
 **Group:** Hungry, Hungry Hippos · **Group number:** 1 <br>
 **Members:** Abby Hinds · Henry Rudolph · Nic Ferencko <br>
 **Demo video:** `docs/HungryHungryHippos_demo.mp4` · **Slides:** `docs/HungryHungryHippos_slides.pdf`
+<br> **Git Hub Repo:** https://github.com/Henry-theBinaryBuddies/FoodForge
 
 ## 1. Overview
 
