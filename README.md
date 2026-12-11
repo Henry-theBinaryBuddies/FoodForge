@@ -232,7 +232,7 @@ The draft is validated with zod and checked against the recipe rules before it i
 
 **Guardrails.**
 - At most 5 rounds with Groq; 10 s per Groq call, 75 s per run, 90 s at the gateway
-- Input limits (at most 51 ingredients, short strings) and every selection must be a real option
+- Input limits (at most 15 ingredients, short strings) and every selection must be a real option
 - Diets are checked before any AI call; the AI may only use the user's ingredients and pantry staples
 - Friendly 429 (rate-limited) and 503 (unavailable) errors; leaving the page cancels the run
 - The rest of the app keeps working when the AI service is down (the gateway answers 502)
